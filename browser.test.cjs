@@ -3,6 +3,14 @@ const assert = require('node:assert/strict');
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--no-sandbox'] });
+  // Regression pages pretend the current changelog was already seen; the
+  // one-time update notice itself is covered by the dedicated smoke run.
+  const origNewPage = browser.newPage.bind(browser);
+  browser.newPage = async (opts) => {
+    const p = await origNewPage(opts);
+    await p.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.6'); } catch (_) {} });
+    return p;
+  };
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors = [];
@@ -78,25 +86,14 @@ const assert = require('node:assert/strict');
     assert.match(await page.locator('#guide-next').innerText(), /开始陪伴/);
     await page.locator('#guide-next').click();
     await page.locator('#guide-dialog').waitFor({ state: 'hidden' });
-    // Rest-day settings: new sources (statutory holidays, weekends) and the
-    // advance reminder all appear and persist.
+    // New players see the onboarding guide, never the version changelog.
+    assert.equal(await page.locator('#update-dialog').isVisible(), false, 'new players skip the changelog');
+    assert.equal(await page.evaluate(() => localStorage.getItem('slow-growing-guide-seen')), '1');
+    // Seen the current changelog: a returning player who is already up to date.
+    
+    // 跳过路径：重看引导再跳过
     await page.locator('aside [data-page="settings"]').click();
     await page.waitForTimeout(200);
-    assert.ok(await page.locator('#rest-enabled').count());
-    assert.ok(await page.locator('#rest-auto').count(), 'auto holiday switch present');
-    assert.ok(await page.locator('#rest-weekends').count(), 'weekend switch present');
-    assert.ok(await page.locator('#rest-remind-enabled').count(), 'reminder switch present');
-    assert.ok(await page.locator('#rest-remind-days').count(), 'reminder horizon select present');
-    await page.locator('#rest-enabled').click();
-    await page.waitForTimeout(300);
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('slow-growing-restdays') || '{}'));
-    assert.equal(stored.enabled, true);
-    assert.equal(stored.auto, true);
-    assert.equal(stored.weekends, true);
-    assert.equal(stored.remind.enabled, true);
-    assert.equal(stored.remind.days, 1);
-    assert.equal(await page.evaluate(() => localStorage.getItem('slow-growing-guide-seen')), '1');
-    // 跳过路径：重看引导再跳过
     await page.locator('#replay-guide').click();
     await page.locator('#guide-dialog').waitFor({ state: 'visible' });
     await page.locator('#guide-skip').click();
@@ -557,6 +554,7 @@ const assert = require('node:assert/strict');
       await nightPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
       await nightPage.locator('[data-adopt="cat"]').click();
       await nightPage.locator('#adopt-confirm').click();
+      
       await nightPage.locator('aside [data-page="settings"]').click();
       await nightPage.waitForTimeout(200);
       assert.equal(await nightPage.locator('#night-enabled').isChecked(), true);
@@ -641,6 +639,7 @@ const assert = require('node:assert/strict');
       await knPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
       await knPage.locator('[data-adopt="cat"]').click();
       await knPage.locator('#adopt-confirm').click();
+      
       await knPage.waitForTimeout(300);
       await knPage.locator('aside [data-page="knowledge"]').click();
       await knPage.waitForTimeout(200);

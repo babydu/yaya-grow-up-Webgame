@@ -143,6 +143,25 @@ function emotion() {
   };
   return text[state.selected || 'cat'][level];
 }
+// Release notes shown once per version to returning players (new adoptions
+// are skipped: they get the onboarding guide instead). Add the newest entry
+// on top when shipping a meaningful change; GAME_VERSION derives from it.
+const UPDATES = [
+  { v: '1.6', date: '2026-11-29', lines: [
+    '休息日自动认出法定节假日与周末，不用再手动添加；调休之类的日子仍能自己标。',
+    '新增休息日提醒：假期到来前提前告诉你，可以关闭。',
+    '发布后台与升级脚本针对国内网络做了加速，服务器更新更稳。'
+  ] }
+];
+const GAME_VERSION = UPDATES[0].v;
+function seenUpdateKey() { return 'slow-growing-update-seen'; }
+function openUpdateDialog() {
+  const u = UPDATES[0];
+  $('update-icon').innerHTML = icon('sun');
+  $('update-date').textContent = `v${u.v} · ${u.date}`;
+  $('update-list').innerHTML = u.lines.map(l => `<li>${escapeHtml(l)}</li>`).join('');
+  $('update-dialog').showModal();
+}
 // First-time onboarding: five short steps shown right after adoption so the
 // player knows where the dials live (rest days, night pace, nanny, shop).
 const GUIDE_STEPS = [
@@ -947,6 +966,7 @@ document.addEventListener('click',e=>{
   }
   if(b.id==='guide-skip'){closeGuide();return;}
   if(b.id==='replay-guide'){openGuide();return;}
+  if(b.id==='update-ok'){$('update-dialog').close();return;}
   if(b.id==='rest-date-add'){
     const v=$('rest-date-input').value;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){toast('请先选一个日期再添加。');return;}
@@ -1166,6 +1186,14 @@ if(state.adopted) {
   if(nannyOn) G.nannyStart(state, now()); // resume hourly fee clock from now (no offline charge)
   render();
   if(state.task){$('welcome-back').hidden=false;$('welcome-back').innerHTML=`${icon('clock')} 上一次的${escapeHtml(state.task.name)}还在等你，进度已经保存。<button data-care="${state.task.actionId}">继续陪伴</button>`;}
+  // Returning players get one notice per shipped version; brand-new players
+  // meet the onboarding guide instead, so they never see a changelog.
+  let seenVer = '';
+  try { seenVer = localStorage.getItem(seenUpdateKey()) || ''; } catch {}
+  if (seenVer !== GAME_VERSION) {
+    try { localStorage.setItem(seenUpdateKey(), GAME_VERSION); } catch {}
+    openUpdateDialog();
+  }
 } else {
   selectedType=state.selected||'cat';renderAdoption();$('adopt-dialog').showModal();
   if(loadFailed)toast('原存档读取失败。原始数据仍保留，可先备份再开始新故事。');
