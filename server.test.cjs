@@ -241,3 +241,41 @@ test('sanitize-html neutralises script injection, event handlers and unsafe urls
   // strip() collapses raw text for ticker use.
   assert.equal(s.strip('<p>a</p> <b>b</b>'), 'a b');
 });
+
+test('visitor retention: daily dedupe, next-day and weekly return', async () => {
+  const { touchVisitor } = require('./server.js');
+  const A = 'vtestaaa', B = 'vtestbbb';
+  // Day 1: both are new
+  assert.deepEqual(touchVisitor(A, '2026-11-25'), { newToday: true, returned: false, returned7: false });
+  assert.deepEqual(touchVisitor(A, '2026-11-25'), { newToday: false, returned: false, returned7: false });
+  assert.deepEqual(touchVisitor(B, '2026-11-25'), { newToday: true, returned: false, returned7: false });
+  // Day 2: A returns (was there yesterday and within the week), B does not
+  assert.deepEqual(touchVisitor(A, '2026-11-26'), { newToday: true, returned: true, returned7: true });
+  // A week later: still within the rolling 8-day window for B's day-1 visit
+  assert.deepEqual(touchVisitor(B, '2026-12-02'), { newToday: true, returned: false, returned7: true });
+});
+
+test('stats POST: visitor and per-day hourly land in the daily bucket', async () => {
+  const server = await listen();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const post = body => fetch(base + '/api/stat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    await post({ visitor: 'vzzzzz1', hour: 9, session: 1, pageview: 1 });
+    // Same visitor same day is deduped; a second visitor counts once
+    await post({ visitor: 'vzzzzz1', hour: 10 });
+    await post({ visitor: 'vwwwww2', hour: 10 });
+    await post({ visitor: 'not-vid-shape' }); // malformed id ignored entirely
+    const raw = fs.readFileSync(STATS_FILE, 'utf8');
+    const stats = JSON.parse(raw);
+    const day = stats.daily[Object.keys(stats.daily)[0]];
+    assert.equal(day.visitors, 2, 'two distinct visitors today');
+    assert.equal(day.returning || 0, 0, 'no one returned yet');
+    assert.equal(day.hourly['9'], 1, 'hour 9 in the day bucket');
+    assert.equal(day.hourly['10'], 2, 'hour 10 in the day bucket');
+    assert.ok(stats.hourly['10'] >= 2, 'legacy global hourly still updated');
+  } finally {
+    server.close();
+  }
+});

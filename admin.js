@@ -382,7 +382,7 @@
       box.innerHTML = '<p class="ops-empty">无法连接统计接口（纯静态部署不提供）。</p>';
     }
   }
-  const STAT_LABELS = { pageview: '页面浏览', session: '会话数', activeSeconds: '活跃时长(秒)', careActions: '照护次数', adopts: '领养次数', checkins: '签到次数', stageUps: '晋级次数', nannySeconds: '托管时长(秒)', pointsEarned: '获得积分', pointsSpent: '消耗积分', criticals: '进入病危' };
+  const STAT_LABELS = { pageview: '页面浏览', session: '会话数', activeSeconds: '活跃时长(秒)', careActions: '照护次数', adopts: '领养次数', checkins: '签到次数', stageUps: '晋级次数', nannySeconds: '托管时长(秒)', pointsEarned: '获得积分', pointsSpent: '消耗积分', criticals: '进入病危', visitors: '独立访客(按日)', returning: '次日回访人数', returning7: '周内回访人数' };
   const CARE_LABELS = { care_food: '喂养/浇水', care_clean: '清洁', care_mood: '陪伴/晒太阳', care_energy: '休息/施肥' };
   const ADOPT_LABELS = { adopt_cat: '小猫·橘汐', adopt_dog: '小狗·麦芽', adopt_baby: '宝宝·阿团', adopt_plant: '植物·团子' };
   const STAGE_LABELS = { stage_0: '第1阶段', stage_1: '第2阶段', stage_2: '第3阶段', stage_3: '第4阶段' };
@@ -472,9 +472,17 @@
     const days = rangeDays(d, range);
     const tot = rangeTotals(days);
     const session = tot.session || 0;
+    // Next-day retention: returning[i] counts visitors of day i who were also
+    // there on day i-1; divide by the previous day's visitors.
+    let retNum = 0, retDen = 0;
+    for (let i = 1; i < days.length; i++) {
+      retNum += days[i].bucket.returning || 0;
+      retDen += days[i - 1].bucket.visitors || 0;
+    }
     const derived = [
       { k: '平均活跃时长', v: session ? Math.round((tot.activeSeconds || 0) / session) + ' 秒/会话' : '—' },
       { k: '平均照护次数', v: session ? ((tot.careActions || 0) / session).toFixed(1) + ' 次/会话' : '—' },
+      { k: '次日回访率', v: retDen ? Math.round((retNum / retDen) * 100) + '%' : '—' },
       { k: '积分净变化', v: fmtN((tot.pointsEarned || 0) - (tot.pointsSpent || 0)) },
       { k: '托管时长占比', v: (tot.activeSeconds || 0) ? (((tot.nannySeconds || 0) / tot.activeSeconds) * 100).toFixed(1) + '%' : '—' }
     ];
@@ -490,10 +498,20 @@
     const stageItems = Object.keys(STAGE_LABELS).map(k => ({ label: STAGE_LABELS[k], value: tot[k] || 0 }));
     const hourly = d.hourly || {};
     const hourItems = Array.from({ length: 24 }, (_, hh) => ({ label: hh + '时', value: hourly[hh] || 0 }));
+    // Per-day hourly buckets exist since the 2026-11 build; prefer the range
+    // aggregate and fall back to the legacy global counter for older data.
+    const byDay = days.some(({ bucket }) => bucket.hourly && Object.keys(bucket.hourly).length);
+    if (byDay) {
+      const merged = Array.from({ length: 24 }, () => 0);
+      days.forEach(({ bucket }) => {
+        (bucket.hourly && Object.keys(bucket.hourly) || []).forEach(h => { merged[+h] += bucket.hourly[h]; });
+      });
+      for (let hh = 0; hh < 24; hh++) hourItems[hh].value = merged[hh];
+    }
     const dist = `<section class="ops-stat-sec"><h4>照护类型分布（${RANGE_NAMES[range]}）</h4>${statHbars(careItems, '#8fa897')}</section>` +
       `<section class="ops-stat-sec"><h4>领养类型分布（全部累计）</h4>${statHbars(adoptItems, '#c7a16d')}</section>` +
       `<section class="ops-stat-sec"><h4>阶段晋级分布（全部累计）</h4>${statHbars(stageItems, '#aca1c0')}</section>` +
-      `<section class="ops-stat-sec"><h4>24 小时活跃分布（全部累计）</h4>${statVBars(hourItems, '#718365')}</section>`;
+      `<section class="ops-stat-sec"><h4>24 小时活跃分布（${byDay ? RANGE_NAMES[range] : '全部累计 · 旧数据'}）</h4>${statVBars(hourItems, '#718365')}</section>`;
     const dailyRows = days.slice().reverse().map(({ iso, bucket: b }) => {
       const line = ['pageview', 'session', 'careActions', 'activeSeconds'].map(k => STAT_LABELS[k].replace(/\(.*\)/, '') + ' ' + fmtN(b[k] || 0)).join(' · ');
       return `<div class="ops-stat-day"><span>${esc(iso)}</span><small>${esc(line)}</small></div>`;

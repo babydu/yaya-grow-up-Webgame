@@ -27,6 +27,21 @@
 
   const cfg = () => (W.Site.getConfig().analytics) || {};
 
+  // Returning-visitor id: a random tag stored in this browser only so the
+  // server can count "came back" days. Not personal data, never written to
+  // disk server-side; clearing site data discards it.
+  const VISITOR_KEY = 'slow-growing-vid';
+  const visitorId = (() => {
+    try {
+      let v = W.localStorage.getItem(VISITOR_KEY);
+      if (!/^v[0-9a-z]{6,32}$/.test(v)) {
+        v = 'v' + Math.random().toString(36).slice(2, 10);
+        W.localStorage.setItem(VISITOR_KEY, v);
+      }
+      return v;
+    } catch (_) { return ''; }
+  })();
+
   function bump(key, n) {
     if (!state.enabled) return;
     const v = Number(n) || 0;
@@ -53,6 +68,7 @@
     state.pending = {};
     if (!state.hourSent) { body.hour = state.hour; state.hourSent = true; }
     body.presenceId = presenceId;
+    if (visitorId) body.visitor = visitorId;
     body.visible = !document.hidden;
     post(body, useBeacon);
   }

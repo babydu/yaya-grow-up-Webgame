@@ -196,6 +196,29 @@ function presenceCounts() {
   return { onlineNow, activeNow, activeToday: ACTIVE_DAY.ids.size, updatedAt: now };
 }
 
+// ---- visitor retention (in-memory id sets, never persisted) ----
+// Anonymous per-browser ids let the stats answer "do players come back"
+// without storing any identity on disk. Only per-day counters are written to
+// stats.json; the id sets live in memory and are rolled over nightly.
+const VISITOR_DAYS = 8; // keep today plus the previous week
+const visitorDays = []; // [{ day, ids:Set }], newest last
+function touchVisitor(id, day) {
+  let last = visitorDays[visitorDays.length - 1];
+  if (!last || last.day !== day) {
+    visitorDays.push({ day, ids: new Set() });
+    while (visitorDays.length > VISITOR_DAYS) visitorDays.shift();
+    last = visitorDays[visitorDays.length - 1];
+  }
+  // Check history before adding today, so "first seen today" is unambiguous.
+  const prev1 = visitorDays.length >= 2 ? visitorDays[visitorDays.length - 2].ids : null;
+  const pastWeek = visitorDays.slice(0, -1).reduce((acc, d) => { d.ids.forEach(x => acc.add(x)); return acc; }, new Set());
+  const newToday = !last.ids.has(id);
+  const returned = !!(prev1 && prev1.has(id));
+  const returned7 = pastWeek.has(id);
+  last.ids.add(id);
+  return { newToday, returned, returned7 };
+}
+
 function send(res, status, type, body) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(body);
@@ -243,9 +266,13 @@ function createServer() {
         // Presence heartbeat: validate ephemeral id (p + base36), no PII.
         const pid = typeof body.presenceId === 'string' && /^p[0-9a-z]{4,64}$/i.test(body.presenceId) ? body.presenceId : '';
         if (pid) touchPresence(pid, body.visible !== false);
+        // Anonymous returning-visitor id (v + base36). Distinct from presence:
+        // it persists in the player's browser purely to make "came back"
+        // countable; ids are never written to disk, only per-day aggregates.
+        const vid = typeof body.visitor === 'string' && /^v[0-9a-z]{6,32}$/i.test(body.visitor) ? body.visitor : '';
         const add = sanitizeStat(body);
         const hourOk = Number.isInteger(body.hour) && body.hour >= 0 && body.hour < 24;
-        if (!Object.keys(add).length && !hourOk) return send(res, 200, MIME['.json'], JSON.stringify({ ok: true, ignored: true, presence: !!pid }));
+        if (!Object.keys(add).length && !hourOk && !vid) return send(res, 200, MIME['.json'], JSON.stringify({ ok: true, ignored: true, presence: !!pid }));
         const stats = readStats();
         stats.totals = stats.totals || {}; stats.daily = stats.daily || {}; stats.hourly = stats.hourly || {};
         const day = today();
@@ -254,7 +281,19 @@ function createServer() {
           stats.totals[k] = (stats.totals[k] || 0) + v;
           bucket[k] = (bucket[k] || 0) + v;
         }
-        if (hourOk) stats.hourly[body.hour] = (stats.hourly[body.hour] || 0) + 1;
+        if (hourOk) {
+          stats.hourly[body.hour] = (stats.hourly[body.hour] || 0) + 1;
+          bucket.hourly = bucket.hourly || {};
+          bucket.hourly[body.hour] = (bucket.hourly[body.hour] || 0) + 1;
+        }
+        if (vid) {
+          const r = touchVisitor(vid, day);
+          if (r.newToday) {
+            bucket.visitors = (bucket.visitors || 0) + 1;
+          }
+          if (r.returned) bucket.returning = (bucket.returning || 0) + 1;
+          if (r.returned7) bucket.returning7 = (bucket.returning7 || 0) + 1;
+        }
         const days = Object.keys(stats.daily).sort();
         while (days.length > 60) delete stats.daily[days.shift()];
         stats.updatedAt = Date.now();
@@ -344,4 +383,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, sanitizeConfig, readToken, tokenStatus, randomToken, CONFIG_FILE, STATS_FILE, sanitizeStat, touchPresence, presenceCounts };
+module.exports = { createServer, sanitizeConfig, readToken, tokenStatus, randomToken, CONFIG_FILE, STATS_FILE, sanitizeStat, touchPresence, presenceCounts, touchVisitor };
