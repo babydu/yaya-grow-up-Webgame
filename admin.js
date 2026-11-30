@@ -362,6 +362,8 @@
     else { note('无法写入服务器（可能是纯静态部署）。请改用「导出 data/site-config.json」并替换部署。'); }
   }
 
+  let statsRange = 7; // granularity: today / 7 / 30 / 60 days
+  let lastStatsData = null;
   async function loadStats() {
     const box = $ops('#ops-stats');
     if (!box) return;
@@ -374,6 +376,7 @@
       if (!r.ok) { box.innerHTML = '<p class="ops-empty">统计接口不可用（需 server.js）。</p>'; return; }
       rememberSecret(t);
       const d = await r.json();
+      lastStatsData = d;
       renderStats(d);
     } catch (_) {
       box.innerHTML = '<p class="ops-empty">无法连接统计接口（纯静态部署不提供）。</p>';
@@ -441,10 +444,33 @@
     return `<svg class="ops-chart" viewBox="0 0 ${w} ${h}" role="img"><polygon points="${area}" fill="#7183651f"/><polyline points="${pts}" fill="none" stroke="#718365" stroke-width="2"/>${dots}${labels}</svg>`;
   }
 
+  // Build the last `range` days (inclusive of today) with zero-filled gaps so
+  // charts stay continuous; daily buckets only keep 60 days server-side.
+  function rangeDays(d, range) {
+    const daily = d.daily || {};
+    const out = [];
+    const todayD = new Date(d.updatedAt || Date.now());
+    for (let i = range - 1; i >= 0; i--) {
+      const dt = new Date(todayD.getTime() - i * 86400000);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      out.push({ iso, bucket: daily[iso] || {} });
+    }
+    return out;
+  }
+  function rangeTotals(days) {
+    const tot = {};
+    days.forEach(({ bucket }) => {
+      for (const [k, v] of Object.entries(bucket)) tot[k] = (tot[k] || 0) + v;
+    });
+    return tot;
+  }
+
   function renderStats(d) {
     const box = $ops('#ops-stats');
     if (!box) return;
-    const tot = d.totals || {};
+    const range = statsRange;
+    const days = rangeDays(d, range);
+    const tot = rangeTotals(days);
     const session = tot.session || 0;
     const derived = [
       { k: '平均活跃时长', v: session ? Math.round((tot.activeSeconds || 0) / session) + ' 秒/会话' : '—' },
@@ -452,31 +478,34 @@
       { k: '积分净变化', v: fmtN((tot.pointsEarned || 0) - (tot.pointsSpent || 0)) },
       { k: '托管时长占比', v: (tot.activeSeconds || 0) ? (((tot.nannySeconds || 0) / tot.activeSeconds) * 100).toFixed(1) + '%' : '—' }
     ];
+    const RANGE_NAMES = { 1: '今天', 7: '近 7 天', 30: '近 30 天', 60: '近 60 天' };
+    const rangeTabs = Object.keys(RANGE_NAMES).map(r =>
+      `<button type="button" class="ops-range${+r === range ? ' active' : ''}" data-range="${r}">${RANGE_NAMES[r]}</button>`).join('');
     const totRows = Object.keys(STAT_LABELS).filter(k => tot[k] > 0).map(k => `<span>${esc(STAT_LABELS[k])}</span><b>${fmtN(tot[k])}</b>`).join('');
     const derivedCards = derived.map(x => `<div class="ops-card"><small>${esc(x.k)}</small><strong>${esc(String(x.v))}</strong></div>`).join('');
-    const days = Object.keys(d.daily || {}).sort().slice(-14);
-    const activeSeries = days.map(day => ({ label: mmdd(day), value: (d.daily[day].activeSeconds || 0) }));
-    const lines = days.length ? `<section class="ops-stat-sec"><h4>最近 ${days.length} 天 · 活跃时长(秒)</h4>${statLine(activeSeries)}</section>` : '';
+    const activeSeries = days.map(({ iso, bucket }) => ({ label: mmdd(iso), value: bucket.activeSeconds || 0 }));
+    const lines = (range > 1 && days.length > 1) ? `<section class="ops-stat-sec"><h4>${RANGE_NAMES[range]} · 每日活跃时长(秒)</h4>${statLine(activeSeries)}</section>` : '';
     const careItems = Object.keys(CARE_LABELS).map(k => ({ label: CARE_LABELS[k], value: tot[k] || 0 }));
     const adoptItems = Object.keys(ADOPT_LABELS).map(k => ({ label: ADOPT_LABELS[k], value: tot[k] || 0 }));
     const stageItems = Object.keys(STAGE_LABELS).map(k => ({ label: STAGE_LABELS[k], value: tot[k] || 0 }));
     const hourly = d.hourly || {};
     const hourItems = Array.from({ length: 24 }, (_, hh) => ({ label: hh + '时', value: hourly[hh] || 0 }));
-    const dist = `<section class="ops-stat-sec"><h4>照护类型分布</h4>${statHbars(careItems, '#8fa897')}</section>` +
-      `<section class="ops-stat-sec"><h4>领养类型分布</h4>${statHbars(adoptItems, '#c7a16d')}</section>` +
-      `<section class="ops-stat-sec"><h4>阶段晋级分布</h4>${statHbars(stageItems, '#aca1c0')}</section>` +
-      `<section class="ops-stat-sec"><h4>24 小时活跃分布</h4>${statVBars(hourItems, '#718365')}</section>`;
-    const dailyRows = days.slice().reverse().map(day => {
-      const b = d.daily[day];
+    const dist = `<section class="ops-stat-sec"><h4>照护类型分布（${RANGE_NAMES[range]}）</h4>${statHbars(careItems, '#8fa897')}</section>` +
+      `<section class="ops-stat-sec"><h4>领养类型分布（全部累计）</h4>${statHbars(adoptItems, '#c7a16d')}</section>` +
+      `<section class="ops-stat-sec"><h4>阶段晋级分布（全部累计）</h4>${statHbars(stageItems, '#aca1c0')}</section>` +
+      `<section class="ops-stat-sec"><h4>24 小时活跃分布（全部累计）</h4>${statVBars(hourItems, '#718365')}</section>`;
+    const dailyRows = days.slice().reverse().map(({ iso, bucket: b }) => {
       const line = ['pageview', 'session', 'careActions', 'activeSeconds'].map(k => STAT_LABELS[k].replace(/\(.*\)/, '') + ' ' + fmtN(b[k] || 0)).join(' · ');
-      return `<div class="ops-stat-day"><span>${esc(day)}</span><small>${esc(line)}</small></div>`;
+      return `<div class="ops-stat-day"><span>${esc(iso)}</span><small>${esc(line)}</small></div>`;
     }).join('');
+    const dailySec = dailyRows ? `<section class="ops-stat-sec"><h4>每日明细（${RANGE_NAMES[range]}）</h4><div class="ops-stat-days">${dailyRows}</div></section>` : '';
     box.innerHTML =
-      `<div class="ops-stat-totals">${totRows || '<p class="ops-empty">暂无累计数据。</p>'}</div>` +
+      `<div class="ops-ranges" role="group" aria-label="统计时间范围">${rangeTabs}</div>` +
+      `<h3 style="margin:6px 0 2px">${RANGE_NAMES[range]}合计</h3>` +
+      `<div class="ops-stat-totals">${totRows || '<p class="ops-empty">该区间暂无数据。</p>'}</div>` +
       `<div class="ops-cards">${derivedCards}</div>` +
-      lines + dist +
-      (dailyRows ? `<section class="ops-stat-sec"><h4>每日明细</h4>${dailyRows}</section>` : '') +
-      `<p class="ops-hint">更新于 ${d.updatedAt ? new Date(d.updatedAt).toLocaleString('zh-CN') : '—'} · 数据为匿名聚合，仅供参考。</p>`;
+      lines + dist + dailySec +
+      `<p class="ops-hint">更新于 ${d.updatedAt ? new Date(d.updatedAt).toLocaleString('zh-CN') : '—'} · 数据为匿名聚合，仅供参考；服务端仅保留最近 60 天。</p>`;
   }
   document.addEventListener('click', e => {
     const t = e.target;
@@ -489,6 +518,8 @@
     const down = t.closest('[data-down]'); if (down) { reorder(Number(down.getAttribute('data-down')), 1); return; }
     const del = t.closest('[data-del]'); if (del) { syncDraft(); draft.ads.items.splice(Number(del.getAttribute('data-del')), 1); renderEditor(); return; }
     if (t.closest('#ops-stats-refresh')) { syncDraft(); loadStats(); return; }
+    const rangeBtn = t.closest('[data-range]');
+    if (rangeBtn) { statsRange = +rangeBtn.getAttribute('data-range'); if (lastStatsData) renderStats(lastStatsData); return; }
     if (t.closest('#ops-presence-refresh')) { loadPresence(); return; }
     if (t.closest('#ops-recheck')) { loadOpsStatus(); return; }
     if (t.closest('#ops-publish')) { publish(); return; }

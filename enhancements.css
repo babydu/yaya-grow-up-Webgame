@@ -338,6 +338,10 @@
 .ops-stat-sec{margin-top:6px}
 .ops-stat-sec h4{margin:0 0 8px;font-size:12px;color:#7d8574;font-weight:600}
 .ops-chart{width:100%;height:auto;display:block;background:#fff;border:1px solid #eceee4;border-radius:10px;padding:6px}
+.ops-ranges{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.ops-range{padding:6px 14px;border-radius:999px;border:1px solid #d5dcc9;background:#fff;color:#7a8670;font-size:12px;cursor:pointer}
+.ops-range.active{background:#718365;color:#fff;border-color:#718365}
+.ops-stat-days{max-height:300px;overflow-y:auto;padding-right:4px}
 .ops-hbar{display:grid;grid-template-columns:88px 1fr 48px;gap:8px;align-items:center;margin:5px 0;font-size:12px;color:#6b7a5f}
 .ops-hbar-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ops-hbar-track{height:8px;background:#eef1e7;border-radius:6px;overflow:hidden}
