@@ -391,3 +391,11 @@
 .guide-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:18px}
 .guide-actions button{min-height:44px}
 .guide-actions .primary{min-width:140px}
+
+/* Pointer interaction on the room portrait: the character leans toward a
+   nearby cursor (gaze) and swings when dragged, like a QQ-show figure. The
+   wrapper <g class="pet-react"> carries the interaction transform while the
+   inner .pet-breathe keeps its breathing animation. */
+.pet-react{transform-box:fill-box;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.18,.9,.3,1.15);touch-action:none}
+.pet-react.live{transition:transform .07s linear}
+@media(prefers-reduced-motion:reduce){.pet-react{transition:none;transform:none}}

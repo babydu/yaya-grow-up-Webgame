@@ -124,6 +124,13 @@
     return `<img class="portrait" src="${stageArt(type, n).file}" alt="" aria-hidden="true">`;
   }
 
+  function petBox(type, stageIndex, tier) {
+    const n = Math.min(STAGE_COUNT - 1, Math.max(0, stageIndex || 0));
+    const art = stageArt(type, n, tier);
+    const iw = +(art.w * art.height / art.h).toFixed(1);
+    return { x: +(CENTER_X - iw / 2).toFixed(1), y: +(BASE_Y - art.height).toFixed(1), w: iw, h: +art.height.toFixed(1) };
+  }
+
   function companion(type, stageIndex, worn, tier, tints) {
     const tintOf = id => (tints && tints[id]) || 0;
     const accFilter = id => tintOf(id) ? ` style="filter:hue-rotate(${[0, 30, 200][tintOf(id)]}deg)"` : '';
@@ -179,7 +186,9 @@
       pet = `<image class="pet-breathe"${mood}${sick} data-character="${type}" data-stage="${n}" href="${art.file}" x="${ix}" y="${iy}" width="${iw}" height="${d}" preserveAspectRatio="xMidYMid meet"/>`;
     }
     const shadow = `<ellipse cx="${CENTER_X}" cy="${BASE_Y}" rx="${(iw * 0.42).toFixed(1)}" ry="9" fill="#b8a97e" opacity=".28"/>`;
-    return potAcc ? `${shadow}${potAcc}${pet}${placeAcc}${wearAcc}` : `${shadow}${pet}${placeAcc}${wearAcc}`;
+    // pet-react wraps the portrait so pointer interaction (gaze lean / drag
+    // swing) can transform it without clobbering the breathe CSS animation.
+    return potAcc ? `${shadow}${potAcc}<g class="pet-react">${pet}${placeAcc}</g>${wearAcc}` : `${shadow}<g class="pet-react">${pet}${placeAcc}</g>${wearAcc}`;
   }
 
   function hearts() {
@@ -213,6 +222,6 @@
     </svg>`;
   }
 
-  window.GameVisuals = { icon, scene, portrait, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X,
+  window.GameVisuals = { icon, scene, portrait, petBox, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X,
     STAGE_ART, STAGE_COUNT, STAGE_TYPES };
 })();

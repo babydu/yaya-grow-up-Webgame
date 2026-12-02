@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
   const origNewPage = browser.newPage.bind(browser);
   browser.newPage = async (opts) => {
     const p = await origNewPage(opts);
-    await p.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.6'); } catch (_) {} });
+    await p.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
     return p;
   };
   try {
@@ -899,6 +899,88 @@ const assert = require('node:assert/strict');
       }
     } finally {
       await adminPage.close().catch(() => {});
+    }
+
+    // Pointer interaction: the portrait leans toward a nearby cursor, reacts
+    // to a tap on its body (the "摸摸它" reward path), and swings while
+    // dragged. Emulated pointer input exercises the same path as touch.
+    const petPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await petPage.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
+      await petPage.goto('http://localhost:8000', { waitUntil: 'domcontentloaded' });
+      await petPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
+      await petPage.locator('#adopt-dialog button.primary').click();
+      // The first-time onboarding guide overlays the page and would intercept
+      // pointer events; dismiss it the way a player would.
+      for (let i = 0; i < 8 && await petPage.locator('#guide-dialog').isVisible(); i++) {
+        await petPage.locator('#guide-next').click().catch(() => {});
+        await petPage.waitForTimeout(80);
+      }
+      const char = petPage.locator('[data-character]');
+      await char.waitFor({ state: 'visible' });
+      const bb = await char.boundingBox();
+      const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+      const transform = async () => await petPage.locator('.pet-react').evaluate(el => el.style.transform || '');
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+      // Gaze: hover to the character's right side, it leans that way.
+      await petPage.mouse.move(cx + bb.width * 1.4, cy);
+      await sleep(120);
+      assert.match(await transform(), /rotate\(2\./, 'gaze leans toward the cursor');
+      // Move away from the card and the lean settles back (a 0deg rest is fine).
+      await petPage.mouse.move(700, 60);
+      await sleep(700);
+      assert.ok(['', 'rotate(0deg)'].includes(await transform()), 'gaze settles back outside the card');
+
+      // Tap on the body triggers the affection animation (hearts + bounce).
+      await petPage.mouse.move(cx, cy);
+      await sleep(80);
+      await petPage.mouse.down();
+      await sleep(60);
+      await petPage.mouse.up();
+      await sleep(200);
+      const hasAffection = await petPage.locator('#room-art').evaluate(el => el.classList.contains('affection'));
+      assert.equal(hasAffection, true, 'tap on the body plays the affection reaction');
+      await sleep(800);
+
+      // Drag swings the portrait; release springs it back and plays a habit.
+      await petPage.mouse.move(cx, cy);
+      await sleep(60);
+      await petPage.mouse.down();
+      await petPage.mouse.move(cx - bb.width * 1.8, cy, { steps: 6 });
+      await sleep(120);
+      assert.match(await transform(), /rotate\(-1\d/, 'drag swings the portrait');
+      await petPage.mouse.up();
+      await sleep(300);
+      const habit = await petPage.locator('#room-art').evaluate(el => el.dataset.habit || '');
+      assert.ok(['spin', 'knead', 'wag', 'twitch', 'clap', 'reach'].includes(habit), 'drag release plays a habit: ' + habit);
+      await sleep(1800);
+      const settled = await transform();
+      assert.ok(['', 'rotate(0deg)'].includes(settled), 'portrait settles back after the habit');
+    } finally {
+      await petPage.close().catch(() => {});
+    }
+
+    // Reduced motion: no transform is applied while the player prefers less
+    // motion, so the interaction stays informational (tap still rewards).
+    const rmPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await rmPage.emulateMedia({ reducedMotion: 'reduce' });
+      await rmPage.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
+      await rmPage.goto('http://localhost:8000', { waitUntil: 'domcontentloaded' });
+      await rmPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
+      await rmPage.locator('#adopt-dialog button.primary').click();
+      for (let i = 0; i < 8 && await rmPage.locator('#guide-dialog').isVisible(); i++) {
+        await rmPage.locator('#guide-next').click().catch(() => {});
+        await rmPage.waitForTimeout(80);
+      }
+      const bb = await rmPage.locator('[data-character]').boundingBox();
+      await rmPage.mouse.move(bb.x + bb.width * 1.4, bb.y + bb.height / 2);
+      await new Promise(r => setTimeout(r, 150));
+      const t = await rmPage.locator('.pet-react').evaluate(el => el.style.transform || '');
+      assert.equal(t, '', 'reduced motion skips the gaze lean');
+    } finally {
+      await rmPage.close().catch(() => {});
     }
 
   } finally {

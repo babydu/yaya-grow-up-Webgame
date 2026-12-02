@@ -85,6 +85,46 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4500);
 }
+// Pointer interaction with the room portrait: gaze lean, tap and drag swing.
+// gameplay rewards reuse the same touch() path as the "摸摸它" button; drag
+// releases play an existing habit animation plus a species-appropriate line.
+const DRAG_HABITS = { cat: ['spin', 'knead'], dog: ['wag', 'spin'], plant: ['twitch'], baby: ['clap', 'reach'] };
+const DRAG_LINES = {
+  cat: ['被你转得晕乎乎的……', '嘿嘿，还想要再来一次。', '站稳啦，别晃啦~'],
+  dog: ['被你逗得尾巴摇个不停！', '哈哈，再来转一圈嘛！', '晕晕的，可是好开心。'],
+  plant: ['叶子被你晃得沙沙响。', '感觉整个人都舒展开了。', '阳光跟着晃，好舒服。'],
+  baby: ['被你晃得咯咯笑。', '再晃一下！还要！', '咕噜咕噜，好喜欢这样玩。']
+};
+function patPet() {
+  if (Date.now() < momentQuietUntil || (liveMoment && !liveMoment.done)) return null;
+  const result = G.touch(state, now()); save(); render(); responseUntil = Date.now() + 12000;
+  $('speech').textContent = result.message;
+  const art = $('room-art');
+  art.classList.remove('affection'); void art.offsetWidth; art.classList.add('affection');
+  toast(result.message + (result.rewarded ? ' 亲密度 +1。' : ''));
+  return result;
+}
+function dragPet(power) {
+  // Never override a moment's own habit animation; a gentle line still reacts.
+  const busy = liveMoment && !liveMoment.done;
+  const kind = state.selected || 'cat';
+  if (!busy && power > 0.15) {
+    const habits = DRAG_HABITS[kind] || DRAG_HABITS.cat;
+    const habit = habits[Math.floor(Math.random() * habits.length)];
+    $('room-art').dataset.habit = habit;
+    setTimeout(() => { if (liveMoment && liveMoment.done === false) return; delete $('room-art').dataset.habit; }, 1700);
+  }
+  const lines = DRAG_LINES[kind] || DRAG_LINES.cat;
+  $('speech').textContent = lines[Math.floor(Math.random() * lines.length)];
+  responseUntil = Date.now() + 4000;
+}
+if (window.GameInteract) GameInteract.mount($('room-art'), {
+  active: () => !!(state && state.adopted && state.status === 'alive'),
+  box: () => window.GameVisuals.petBox(state.selected, G.stage(state).index, G.healthTier(state)),
+  onPat: () => patPet(),
+  onDrag: power => dragPet(power)
+});
+
 function save() {
   if (loadFailed) return;
   try {
@@ -147,6 +187,9 @@ function emotion() {
 // are skipped: they get the onboarding guide instead). Add the newest entry
 // on top when shipping a meaningful change; GAME_VERSION derives from it.
 const UPDATES = [
+  { v: '1.7', date: '2026-12-02', lines: [
+    '小屋里的伙伴现在会回应你的指尖：指针经过时侧身注视，点它身体可以摸摸，按住拖动能逗它转圈摇尾。'
+  ] },
   { v: '1.6', date: '2026-11-29', lines: [
     '休息日自动认出法定节假日与周末，不用再手动添加；调休之类的日子仍能自己标。',
     '新增休息日提醒：假期到来前提前告诉你，可以关闭。',
@@ -1045,11 +1088,7 @@ document.addEventListener('click',e=>{
     return;
   }
   if(b.id==='pet-touch') {
-    if(Date.now()<momentQuietUntil||(liveMoment&&!liveMoment.done))return;
-    const result=G.touch(state,now());save();render();responseUntil=Date.now()+12000;
-    $('speech').textContent=result.message;
-    $('room-art').classList.remove('affection');void $('room-art').offsetWidth;$('room-art').classList.add('affection');
-    toast(result.message+(result.rewarded?' 亲密度 +1。':''));
+    patPet();
   }
   if(b.id==='knowledge-link'){$('info-dialog').close();navigate('knowledge');return;}
   if(b.id==='export-save')exportSave();
