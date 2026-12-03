@@ -1850,3 +1850,45 @@ test('low energy: drowsy moments skip strenuous bids until nothing is left', () 
     if (m2) assert.ok(!strenuous(m2), 'fallback must stay gentle: ' + m2.id);
   }
 });
+
+test('sleeping moments: dream bids only while asleep, awake bids only while awake', () => {
+  for (const type of ['cat', 'dog', 'baby']) {
+    const s = pet(type, 0);
+    const ids = G.moments(type).map(m => m.id);
+    const dreamIds = G.moments(type).filter(m => m.asleep).map(m => m.id);
+    assert.ok(dreamIds.length, type + ' has dream moments');
+    // Awake: never a dream bid, even sampled many times.
+    for (let i = 0; i < 30; i++) {
+      const m = G.startMoment(s, s.updated + i * 70000, (i * 3 + 1) % 10 / 10);
+      if (m) assert.ok(!dreamIds.includes(m.id), type + ' awake got a dream moment: ' + m.id);
+    }
+    // Asleep: only dream bids (and their gentle filter, e.g. dog-dream's run habit).
+    // Reach sleep the real way: an exhausted pet is lulled by a touch.
+    s.needs[3] = 0;
+    G.touch(s, s.updated + 190000);
+    assert.equal(G.isAsleep(s), true, type + ' asleep after touch lull');
+    s.momentDueAt = s.updated; // let the very next tick fire a moment
+    let got = 0;
+    for (let i = 0; i < 30; i++) {
+      const m = G.startMoment(s, s.updated + 200000 + i * 70000, (i * 7 + 2) % 10 / 10);
+      if (m) { assert.ok(dreamIds.includes(m.id), type + ' asleep got an awake moment: ' + m.id); got++; }
+    }
+    assert.ok(got > 0, type + ' still offers dream moments while asleep');
+    // Missing a dream does not cost bond; an awake miss still does.
+    s.bond = 50;
+    s.momentLastId = dreamIds[0];
+    G.resolveMoment(s, s.updated + 300000, 'miss', 0.5);
+    assert.ok(s.bond > 49.5, type + ' dream miss keeps bond, got ' + s.bond);
+    // Dreams also come sparsely: the next bid is 40-90 minutes away, not 10-25.
+    assert.ok(s.momentDueAt - (s.updated + 300000) >= 40 * 60 * 1000, type + ' dream rescheduled sparsely');
+    G.wake(s, s.updated + 310000);
+    s.needs[3] = 60;
+    s.momentLastId = G.moments(type).find(m => !m.asleep).id;
+    G.resolveMoment(s, s.updated + 320000, 'miss', 0.5);
+    assert.ok(s.bond < 49.5, type + ' awake miss still costs bond, got ' + s.bond);
+  }
+  // Plants never sleep: their pool is unchanged and touch is unaffected.
+  const planty = pet('plant', 0);
+  assert.equal(G.moments('plant').length, 0);
+  assert.equal(G.isAsleep(planty), false);
+});

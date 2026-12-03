@@ -246,12 +246,16 @@
   const NANNY_RATE = 10; // points charged per real hour of nanny babysitting
   const MOMENT_MIN = 10 * 60 * 1000;
   const MOMENT_SPAN = 15 * 60 * 1000;
+  // Dreams are sparse: a sleeping pet drifts between bids more slowly, so its
+  // handful of dream prompts do not repeat all night long.
+  const MOMENT_SLEEP_MIN = 40 * 60 * 1000;
+  const MOMENT_SLEEP_SPAN = 50 * 60 * 1000;
   const MOMENT_WINDOW = 10000;
   const momentCatalog = {
     cat: [
       { id: 'cat-hiccup', prompt: '{name}打了个小小的嗝，想让你拍拍背。', action: '轻轻拍拍背', habit: 'knead' },
       { id: 'cat-ball', prompt: '{name}盯着毛线球，想玩一会儿。', action: '陪它玩球', habit: 'pounce' },
-      { id: 'cat-dream', prompt: '{name}睡着时忽然抖了一下，像做了噩梦。', action: '安抚一下', habit: 'twitch' },
+      { id: 'cat-dream', prompt: '{name}睡着时忽然抖了一下，像做了噩梦。', action: '安抚一下', habit: 'twitch', asleep: true },
       { id: 'cat-belly', prompt: '{name}走着走着「啪」地翻倒，露出毛茸茸的肚皮。', action: '摸摸小肚皮', habit: 'roll' },
       { id: 'cat-groom', prompt: '{name}舔着舔着毛停了下来，脖子够不着。', action: '帮它顺顺毛', habit: 'groom' },
       { id: 'cat-gift', prompt: '{name}叼来一片落叶，小心翼翼放在你脚边。', action: '收下这份心意', habit: 'gift' },
@@ -265,7 +269,7 @@
     dog: [
       { id: 'dog-hiccup', prompt: '{name}打了个响嗝，有点不好意思。', action: '摸摸肚子', habit: 'wag' },
       { id: 'dog-ball', prompt: '{name}把球推到你脚边，眼睛亮亮的。', action: '扔一次球', habit: 'spin' },
-      { id: 'dog-dream', prompt: '{name}睡着后腿在空中蹬了蹬，像在跑一场噩梦。', action: '轻声安慰', habit: 'run' },
+      { id: 'dog-dream', prompt: '{name}睡着后腿在空中蹬了蹬，像在跑一场噩梦。', action: '轻声安慰', habit: 'run', asleep: true },
       { id: 'dog-wag', prompt: '{name}看到你，尾巴摇得整间屋子都在震动。', action: '揉揉狗头', habit: 'wag' },
       { id: 'dog-belly', prompt: '{name}「咚」地躺倒，四脚朝天露出肚子。', action: '挠挠肚皮', habit: 'roll' },
       { id: 'dog-slipper', prompt: '{name}鬼鬼祟祟地把你的拖鞋叼到了窝里。', action: '假装没看见', habit: 'hide' },
@@ -279,14 +283,14 @@
     baby: [
       { id: 'baby-hiccup', prompt: '{name}打嗝了，小肩膀一抖一抖。', action: '轻轻拍背', habit: 'clap' },
       { id: 'baby-ball', prompt: '{name}伸出手，想够那个小球。', action: '递过去', habit: 'reach' },
-      { id: 'baby-dream', prompt: '{name}睡着后皱了皱眉，像做了噩梦。', action: '轻轻哄哄', habit: 'suck' },
+      { id: 'baby-dream', prompt: '{name}睡着后皱了皱眉，像做了噩梦。', action: '轻轻哄哄', habit: 'suck', asleep: true },
       { id: 'baby-bubble', prompt: '{name}吐出了一个小小的口水泡泡，自己看得入迷。', action: '轻轻擦掉', habit: 'blow' },
       { id: 'baby-grip', prompt: '{name}伸出小手，一把抓住了你的手指，抓得紧紧的。', action: '由着它握一会儿', habit: 'grip' },
       { id: 'baby-peek', prompt: '{name}用小手挡住脸，又悄悄移开，眼睛亮晶晶的。', action: '配合着「喵」一声', habit: 'peek' },
       { id: 'baby-laugh', prompt: '{name}被一个鬼脸逗得咯咯直笑，笑得停不下来。', action: '再做一个鬼脸', habit: 'laugh' },
       { id: 'baby-flip', prompt: '{name}哼哧哼哧地努力，想把自己翻过去。', action: '在旁边护着', habit: 'flip' },
       { id: 'baby-babble', prompt: '{name}咿咿呀呀说了一大串，语气特别认真。', action: '认真地回答它', habit: 'babble' },
-      { id: 'baby-pacifier', prompt: '{name}的安抚奶嘴掉了，小嘴瘪了瘪。', action: '捡起来擦擦', habit: 'suck' },
+      { id: 'baby-pacifier', prompt: '{name}的安抚奶嘴掉了，小嘴瘪了瘪。', action: '捡起来擦擦', habit: 'suck', asleep: true },
       { id: 'baby-mirror', prompt: '{name}盯着镜子里的自己，伸出小手想摸摸。', action: '抱着靠近一点', habit: 'watch' },
       { id: 'baby-kick', prompt: '{name}精神十足地踢蹬着小被子，把被子踢到床尾。', action: '重新盖好被子', habit: 'kick' }
     ],
@@ -294,7 +298,7 @@
   };
   function moments(type) {
     return (momentCatalog[type] || []).map(item => Object.freeze({
-      id: item.id, prompt: item.prompt, action: item.action, habit: item.habit || null
+      id: item.id, prompt: item.prompt, action: item.action, habit: item.habit || null, asleep: !!item.asleep
     }));
   }
   function unitRoll(roll) {
@@ -1197,7 +1201,10 @@
       s.momentDueAt = null;
       return null;
     }
-    s.momentDueAt = now + MOMENT_MIN + Math.floor(roll * MOMENT_SPAN);
+    const asleepNow = isAsleep(s);
+    const min = asleepNow ? MOMENT_SLEEP_MIN : MOMENT_MIN;
+    const span = asleepNow ? MOMENT_SLEEP_SPAN : MOMENT_SPAN;
+    s.momentDueAt = now + min + Math.floor(roll * span);
     return s.momentDueAt;
   }
   function startMoment(s, now, roll) {
@@ -1206,10 +1213,16 @@
     const pool = moments(s.selected);
     if (!s.adopted || s.status !== 'alive' || s.health < 20 || pool.length === 0) return null;
     if (s.momentDueAt !== null && now < s.momentDueAt) return null;
+    // A sleeper only gets sleeping moments (bad dreams, a dropped pacifier);
+    // awake moments like "叼来一片落叶" must not reach it in its sleep, and
+    // dream wording must not appear while it is awake either.
+    const dreaming = isAsleep(s);
+    const awakePool = pool.filter(item => item.asleep === dreaming);
     // A drowsy pet skips strenuous bids (chase the ball, spin around...);
     // if nothing gentle is left, no moment is offered until it rests.
-    const awake = s.selected === 'plant' || s.needs[3] >= DROWSY;
-    const gentle = pool.filter(item => awake || !STRENUOUS_HABITS.includes(item.habit));
+    // Dreaming pets are exempt: a sleeping dog "runs" only in its dream.
+    const rested = dreaming || s.selected === 'plant' || s.needs[3] >= DROWSY;
+    const gentle = awakePool.filter(item => rested || !STRENUOUS_HABITS.includes(item.habit));
     let choices = gentle.filter(item => item.id !== s.momentLastId);
     if (!choices.length) choices = gentle;
     if (!choices.length) return null;
@@ -1222,13 +1235,16 @@
     refresh(s, now);
     assert(outcome === 'hit' || outcome === 'miss' || outcome === 'defer', '短时事件结果无效');
     const name = petName(s);
+    // A missed bid costs -1 bond, but not one the pet could only make in its
+    // sleep: nobody can stay glued to a napping companion.
+    const wasDream = s.momentLastId && (moments(s.selected).find(item => item.id === s.momentLastId) || {}).asleep;
     if (outcome === 'hit') {
       s.bond = Math.min(100, s.bond + 2);
       log(s, now, `回应了${name}的一个小心思。亲密度 +2。`);
       rewardEmotions(s, now);
     } else if (outcome === 'miss') {
-      s.bond = Math.max(0, s.bond - 1);
-      log(s, now, `${name}的小心思过去了。亲密度 -1。`);
+      if (!wasDream) s.bond = Math.max(0, s.bond - 1);
+      log(s, now, wasDream ? `${name}的梦过去了，没有惊醒它。` : `${name}的小心思过去了。亲密度 -1。`);
     }
     scheduleMoment(s, now, roll);
     return s;
