@@ -95,6 +95,7 @@ test('growth requires time AND care experience, all four stages and one-time rew
 test('completion can unlock growth and reports care reward', () => {
   const s = pet();
   G.refresh(s, NOW + DAY);
+  s.needs[3] = 60; // rested enough to play (low energy now blocks play)
   s.health = 100;
   s.xp = 90;
   const result = complete(s);
@@ -173,6 +174,7 @@ test('daily care rewards cap at 40; reset and effective experience only', () => 
   G.refresh(s, NOW + DAY);
   assert.equal(s.daily.earned, 0);
   assert.equal(s.daily.count, 0);
+  s.needs[3] = 60; // a new day starts rested; exhaustion would block play
   s.needs[2] = 50;
   assert.equal(G.begin(s, 'mood', null, s.updated), null);
   s.needs[2] = 100;
@@ -474,6 +476,7 @@ test('three emotional tiers and mature baby hugs', () => {
     s.xp = 600;
     G.refresh(s, NOW + 12 * DAY);
     s.health = 100;
+    s.needs[3] = 60; // a rested baby wants a hug; an exhausted one falls asleep instead
     assert.match(G.touch(s, s.updated).message, /拥抱/);
   }
 });
@@ -1791,4 +1794,59 @@ test('upcoming rest days feed the advance reminder', () => {
   // Remind settings normalise invalid values
   G.configureRestDays({ enabled: true, strength: 'slow', dates: [], remind: { enabled: true, days: 42 } });
   G.configureRestDays({ enabled: true, strength: 'slow', dates: [] });
+});
+
+test('low energy: play blocked, touch lulls to sleep, moments stay gentle', () => {
+  for (const type of ['cat', 'dog', 'baby']) {
+    const s = pet(type, 0);
+    s.needs[3] = 0; // exhausted
+    // Play is blocked with a hint to rest first.
+    assert.match(G.careBlock(s, 'mood'), /困得眼睛都睁不开了/);
+    assert.match(G.begin(s, 'mood', null, s.updated), /先安抚它睡一觉/);
+    // Other care (feeding, rest) still works so the player is never stuck.
+    assert.equal(G.careBlock(s, 'energy'), null);
+    assert.equal(G.careBlock(s, 'food'), null);
+    // A touch on the verge of sleep lulls it to sleep (once).
+    const r = G.touch(s, s.updated);
+    assert.equal(r.rewarded, true);
+    assert.match(r.message, /困得迷迷糊糊/);
+    assert.equal(G.isAsleep(s), true, type + ' fell asleep from the touch');
+    // Touching a sleeper does not wake it and yields nothing.
+    const asleep = G.touch(s, s.updated + 1000);
+    assert.equal(asleep.rewarded, false);
+    assert.match(asleep.message, /没有醒/);
+    assert.equal(G.isAsleep(s), true);
+    G.wake(s, s.updated + 2000);
+    assert.equal(G.isAsleep(s), false);
+  }
+  // A plant's "mood" (sunbath) ignores the energy gate and touch never sleeps.
+  const planty = pet('plant', 0);
+  planty.needs[3] = 0;
+  assert.equal(G.careBlock(planty, 'mood'), null);
+  assert.equal(G.touch(planty, planty.updated).rewarded, true);
+  assert.equal(planty.sleepAt, null);
+});
+
+test('low energy: drowsy moments skip strenuous bids until nothing is left', () => {
+  const s = pet('cat', 0);
+  const strenuous = m => ['pounce', 'spin', 'run', 'dig', 'roll', 'kick', 'flip'].includes(m.habit);
+  s.needs[3] = 12; // drowsy
+  let last = null, tries = 0;
+  while (tries++ < 40) {
+    const m = G.startMoment(s, s.updated + tries * 70000, (tries * 7) % 10 / 10);
+    if (m) { assert.ok(!strenuous(m), 'drowsy moment must be gentle: ' + m.id); last = m.habit; }
+    s.momentLastId = m ? m.id : null;
+  }
+  // Wide awake (energy restored) the full pool is available again.
+  s.needs[3] = 80;
+  const m = G.startMoment(s, s.updated + 99000000, 0.5);
+  assert.ok(m && m.id);
+  // Drowsy with every gentle id recently used still picks gentle (not pool fallback).
+  s.needs[3] = 12;
+  const gentleIds = G.moments('cat').filter(x => !strenuous(x));
+  for (let i = 0; i < gentleIds.length; i++) {
+    s.momentLastId = gentleIds[i].id;
+    const m2 = G.startMoment(s, s.updated + 100000000 + i * 70000, (i * 3 + 1) % 10 / 10);
+    if (m2) assert.ok(!strenuous(m2), 'fallback must stay gentle: ' + m2.id);
+  }
 });

@@ -183,6 +183,11 @@
   const SLEEP_GAIN_NIGHT = 10; // deeper sleep during the night window
   const NIGHT_DROWSY = 1.5;    // awake energy drains faster at night
   const SLEEP_HEALTH_SHIELD = 0.5;
+  // Below LOW_ENERGY a pet is too wiped out to play; touch then lulls it to
+  // sleep, and DROWSY blocks high-energy moment events.
+  const LOW_ENERGY = 10, DROWSY = 15;
+  // Moment habits that take real exertion: filtered out when the pet is drowsy.
+  const STRENUOUS_HABITS = ['pounce', 'spin', 'run', 'dig', 'roll', 'kick', 'flip'];
   function isAsleep(s) {
     return !!s.adopted && s.status === 'alive' && s.selected !== 'plant' && s.sleepAt !== null && s.sleepAt !== undefined;
   }
@@ -853,7 +858,7 @@
         intervalHours, gain: [45, 45, 35, 40][i], dueAt,
         description: (s.selected === 'plant'
           ? ['适量浇水，水分达到 80 时暂停。', '擦叶除虫，保持叶面干净。', '搬到光线合适的地方晒一会儿。', '薄肥勤施，给土壤补养分。']
-          : ['适量喂养，饱腹达到 80 时暂停喂养。', '保持干净舒适。', '专注陪伴。', '安心休息。'])[i] };
+          : ['适量喂养，饱腹达到 80 时暂停喂养。', '保持干净舒适。', '专注陪伴，精力太低时会困得玩不动。', '安心休息。'])[i] };
     });
   }
   function careBlock(s, actionId) {
@@ -862,6 +867,11 @@
     // otherwise sleep wording would mask the only life-saving prompt.
     if (s.criticalAt !== null) return `${petName(s)}病危了，先用安心药箱或回春灵药挽回`;
     if (isAsleep(s)) return `${petName(s)}正睡得香，喂养、清洁和玩耍都先等它醒来`;
+    // A worn-out pet cannot play: low energy blocks play (mood) for the
+    // species that use the sleep model, pointing the player at rest instead.
+    if (s.selected !== 'plant' && actionId === 'mood' && s.needs[3] < LOW_ENERGY) {
+      return `${petName(s)}困得眼睛都睁不开了，先安抚它睡一觉，醒来再陪你玩`;
+    }
     if (s.health < 20 && actionId === 'mood') return `${petName(s)}太虚弱了，先照顾好身体`;
     return null;
   }
@@ -1149,6 +1159,20 @@
     if (!s.adopted) return { message: '请先确认养育对象', rewarded: false };
     if (s.status === 'left') return { message: departedCopy(s), rewarded: false };
     if (s.health < 20) return { message: `${profiles[s.selected].name}太虚弱了，先照顾好身体`, rewarded: false };
+    // A sleeping pet stirs but does not wake from a touch.
+    if (isAsleep(s)) return { message: `${petName(s)}睡得正香，被你一碰，咂了咂小嘴，没有醒。`, rewarded: false };
+    // An exhausted pet is lulled to sleep by the touch itself: the natural
+    // way to put a worn-out child down for a nap.
+    if (s.selected !== 'plant' && s.needs[3] < LOW_ENERGY) {
+      s.needs[2] = Math.min(100, s.needs[2] + 2);
+      s.bond = Math.min(100, s.bond + 1);
+      s.lastTouch = now;
+      s.sleepAt = now;
+      s.lastWakeAt = null;
+      rewardEmotions(s, now);
+      log(s, now, `${petName(s)}困得迷迷糊糊的，被你轻轻一哄，就靠在你手边睡着了。`);
+      return { message: `${petName(s)}困得迷迷糊糊的，被你轻轻一哄，就靠在你手边睡着了。`, rewarded: true };
+    }
     const rewarded = s.lastTouch === null || now - s.lastTouch >= 60000;
     if (rewarded) {
       s.needs[2] = Math.min(100, s.needs[2] + 2);
@@ -1182,8 +1206,14 @@
     const pool = moments(s.selected);
     if (!s.adopted || s.status !== 'alive' || s.health < 20 || pool.length === 0) return null;
     if (s.momentDueAt !== null && now < s.momentDueAt) return null;
-    const choices = pool.filter(item => item.id !== s.momentLastId);
-    const pick = (choices.length ? choices : pool)[Math.floor(roll * (choices.length ? choices.length : pool.length))];
+    // A drowsy pet skips strenuous bids (chase the ball, spin around...);
+    // if nothing gentle is left, no moment is offered until it rests.
+    const awake = s.selected === 'plant' || s.needs[3] >= DROWSY;
+    const gentle = pool.filter(item => awake || !STRENUOUS_HABITS.includes(item.habit));
+    let choices = gentle.filter(item => item.id !== s.momentLastId);
+    if (!choices.length) choices = gentle;
+    if (!choices.length) return null;
+    const pick = choices[Math.floor(roll * choices.length)];
     s.momentLastId = pick.id;
     s.momentDueAt = now + MOMENT_MIN;
     return { id: pick.id, prompt: pick.prompt.replace(/\{name\}/g, petName(s)), action: pick.action, habit: pick.habit || null, until: now + MOMENT_WINDOW };
