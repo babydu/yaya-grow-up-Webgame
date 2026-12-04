@@ -187,6 +187,9 @@ function emotion() {
 // are skipped: they get the onboarding guide instead). Add the newest entry
 // on top when shipping a meaningful change; GAME_VERSION derives from it.
 const UPDATES = [
+  { v: '1.8', date: '2026-12-04', lines: [
+    '隔夜之后第一个早晨打开小屋，会看到一句关于昨夜的小事——它梦里追着蝴蝶，或是叶尖挂着一颗露珠。'
+  ] },
   { v: '1.7', date: '2026-12-02', lines: [
     '小屋里的伙伴现在会回应你的指尖：指针经过时侧身注视，点它身体可以摸摸，按住拖动能逗它转圈摇尾。'
   ] },
@@ -1234,6 +1237,21 @@ if(state.adopted) {
   if (seenVer !== GAME_VERSION) {
     try { localStorage.setItem(seenUpdateKey(), GAME_VERSION); } catch {}
     openUpdateDialog();
+  }
+  // Overnight greeting: the first morning open after a day apart gets one
+  // small line about the night. Skipped while the version notice is up —
+  // it will greet the player again tomorrow.
+  if (seenVer === GAME_VERSION) {
+    try {
+      const rawLeft = JSON.parse(localStorage.getItem(saveKey) || 'null');
+      if (rawLeft && Number.isFinite(rawLeft.updated)) {
+        const line = G.morningGreeting(state, rawLeft.updated, now(), Math.random());
+        if (line) {
+          $('info-content').innerHTML = `<div class="dialog-icon">${icon('sun')}</div><div class="eyebrow">GOOD MORNING</div><h2>早上好</h2><p>${escapeHtml(line)}</p><button class="primary close-button-inline">开始新的一天</button>`;
+          $('info-dialog').showModal();
+        }
+      }
+    } catch {}
   }
 } else {
   selectedType=state.selected||'cat';renderAdoption();$('adopt-dialog').showModal();

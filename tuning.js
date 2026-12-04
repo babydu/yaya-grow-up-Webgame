@@ -50,6 +50,8 @@
       window: 10000
     }),
     // Dye hues the little shop can recolour accessories into.
-    dye: Object.freeze({ hues: [0, 30, 200], names: ['本色', '暖调', '冷调'] })
+    dye: Object.freeze({ hues: [0, 30, 200], names: ['本色', '暖调', '冷调'] }),
+    // The overnight greeting only shows on a first morning open (local time).
+    morning: Object.freeze({ start: 5, end: 11 })
   });
 });

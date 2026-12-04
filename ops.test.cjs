@@ -239,6 +239,24 @@ const SCENARIOS = {
     await sleep(22000);
     const after = bodies.filter(b => /^v[0-9a-z]{6,32}$/i.test(b.visitor || ''));
     assert.ok(after.length >= 2 && after.every(b => b.visitor === vid), '刷新后 id 不变');
+  },
+
+  // Overnight greeting: same-day opens stay quiet, and the engine path works
+  // in the browser (a tomorrow-morning open returns a line with the pet name).
+  async morning(page) {
+    await installSaveRewriter(page);
+    await gotoReady(page);
+    await adopt(page, 'cat');
+    assert.ok(await page.locator('#info-dialog').isHidden(), '当日重开无晨间问候弹窗');
+    const line = await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('slow-growing-v2') || 'null');
+      const G = window.GameEngine;
+      const fake = new Date(); fake.setDate(fake.getDate() + 1); fake.setHours(8, 15, 0, 0);
+      return G.morningGreeting({ adopted: true, status: 'alive', selected: 'cat', criticalAt: null, name: '橘汐' },
+        raw ? raw.updated : Date.now(), fake.getTime(), 0.5);
+    });
+    assert.equal(typeof line, 'string', '跨日早晨返回问候');
+    assert.ok(line.startsWith('橘汐'), '问候以伙伴名字开头: ' + line);
   }
 };
 

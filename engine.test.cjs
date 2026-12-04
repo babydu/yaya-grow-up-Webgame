@@ -1981,3 +1981,33 @@ test('coupled needs move with each care action (plants exempt)', () => {
   assert.equal(w.needs[2], 60, 'watering does not touch the plant mood need');
   assert.equal(w.needs[3], 60, 'no energy coupling for plants');
 });
+
+test('overnight morning greeting on first morning open after a day apart', () => {
+  // leftAt is yesterday evening; this morning open greets once.
+  const evening = new Date(2026, 0, 30, 22, 30).getTime();
+  const morning = new Date(2026, 0, 31, 8, 15).getTime();
+  for (const type of ['cat', 'dog', 'baby', 'plant']) {
+    const s = pet(type, evening);
+    const line = G.morningGreeting(s, evening, morning, 0.5);
+    assert.equal(typeof line, 'string', type + ' greets');
+    assert.ok(line.length > 4, type + ' line has content');
+  }
+  // Same day (evening reopen) gets nothing.
+  const s = pet('cat', evening);
+  assert.equal(G.morningGreeting(s, evening, evening + 3600000, 0.5), null, 'same day is quiet');
+  // Afternoon reopen after a day apart is quiet too: mornings only.
+  const afternoon = new Date(2026, 0, 31, 15).getTime();
+  assert.equal(G.morningGreeting(s, evening, afternoon, 0.5), null, 'afternoon is quiet');
+  // Every roll picks a line.
+  assert.equal(G.morningGreeting(pet('dog', 0) || pet('dog', evening), evening, morning, 0).length > 0, true);
+  assert.equal(G.morningGreeting(pet('baby', evening), evening, morning, 0.99).length > 0, true);
+  // Critical pets are spared the small talk.
+  const c = pet('cat', evening);
+  c.criticalAt = evening;
+  assert.equal(G.morningGreeting(c, evening, morning, 0.5), null, 'critical is quiet');
+  // Departed or pre-adoption never greet.
+  assert.equal(G.morningGreeting(G.create(evening), evening, morning, 0.5), null, 'no adoption, no greeting');
+  // A leftAt in the future (corrupt) is ignored, and leftAt must be finite.
+  assert.equal(G.morningGreeting(s, morning + 1000, morning, 0.5), null, 'future leftAt ignored');
+  assert.equal(G.morningGreeting(s, NaN, morning, 0.5), null, 'NaN leftAt ignored');
+});

@@ -1217,6 +1217,28 @@
     };
     return { message: responses[s.selected][s.bond >= 65 ? 2 : s.bond >= 30 ? 1 : 0], rewarded };
   }
+  // Overnight greeting: the first morning open after a day apart begins with
+  // one small line about the night that passed. leftAt is the raw save's
+  // updated (the moment the player last left), because load() has already
+  // refreshed state.updated to now.
+  const MORNING_LINES = {
+    cat: ['昨夜梦里追着一只蝴蝶，醒来还吧嗒着小嘴。', '天刚亮就蹲到窗台上看鸟，尾巴晃了一早上。', '夜里把你的拖鞋叼进了窝，它是伴着这个睡的。'],
+    dog: ['梦里摇了一夜的尾巴，一见你就更欢了。', '一早就趴在门口等你，耳朵支棱了一早上。', '夜里竖着耳朵听你的动静，听着听着又睡着了。'],
+    baby: ['夜里咂了咂小嘴，翻了个身又睡熟了。', '一睁眼就冲着你笑，像做了个甜甜的梦。', '睡着时紧紧攥着被角，醒来才慢慢松开。'],
+    plant: ['叶尖上挂着一颗露珠，亮晶晶的。', '一夜过去，新的叶子又悄悄舒展了一点。', '清晨的光落上来，它朝着窗外轻轻偏了偏头。']
+  };
+  function morningGreeting(s, leftAt, now, roll) {
+    if (!s.adopted || s.status !== 'alive' || s.criticalAt !== null) return null;
+    if (!Number.isFinite(leftAt) || leftAt <= 0 || leftAt > now) return null;
+    const prev = new Date(leftAt), cur = new Date(now);
+    const sameDay = prev.getFullYear() === cur.getFullYear()
+      && prev.getMonth() === cur.getMonth() && prev.getDate() === cur.getDate();
+    if (sameDay) return null;
+    const h = cur.getHours();
+    if (h < T.morning.start || h >= T.morning.end) return null;
+    const lines = MORNING_LINES[s.selected] || MORNING_LINES.cat;
+    return `${petName(s)}${lines[Math.floor(roll * lines.length)]}`;
+  }
   function scheduleMoment(s, now, roll) {
     clock(s, now);
     unitRoll(roll);
@@ -1353,5 +1375,5 @@
     isAsleep, sleepStatus, wake, isNightMs, SLEEP_GAIN_DAY: SLEEP_GAIN_DAY, SLEEP_GAIN_NIGHT: SLEEP_GAIN_NIGHT,
     accessorySlot, isEquipped, careQuantityCap, dye, DYE, STAGES,
     statutoryHolidays, holidayName, restDayReason, upcomingRestDays,
-    moments, scheduleMoment, startMoment, resolveMoment });
+    moments, scheduleMoment, startMoment, resolveMoment, morningGreeting });
 });
