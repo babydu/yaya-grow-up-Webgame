@@ -476,7 +476,7 @@ function tabCueInfo() {
   let due = 0;
   for (let i = 0; i < options.length; i += 1) {
     const a = options[i];
-    if (state.needs[i] >= (i === 0 ? 80 : 95)) continue;
+    if (state.needs[i] >= a.fullAt) continue;
     if (now() < a.dueAt) continue;
     if (G.careBlock(state, a.id)) continue;
     due += 1;
