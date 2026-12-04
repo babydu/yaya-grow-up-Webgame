@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
   const origNewPage = browser.newPage.bind(browser);
   browser.newPage = async (opts) => {
     const p = await origNewPage(opts);
-    await p.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
+    await p.addInitScript(() => { window.addEventListener('load', () => { const d = document.getElementById('update-dialog'); if (d && d.open) d.close(); }); });
     return p;
   };
   try {
@@ -906,7 +906,7 @@ const assert = require('node:assert/strict');
     // dragged. Emulated pointer input exercises the same path as touch.
     const petPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     try {
-      await petPage.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
+      await petPage.addInitScript(() => { window.addEventListener('load', () => { const d = document.getElementById('update-dialog'); if (d && d.open) d.close(); }); });
       await petPage.goto('http://localhost:8000', { waitUntil: 'domcontentloaded' });
       await petPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
       await petPage.locator('#adopt-dialog button.primary').click();
@@ -966,7 +966,7 @@ const assert = require('node:assert/strict');
     const rmPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     try {
       await rmPage.emulateMedia({ reducedMotion: 'reduce' });
-      await rmPage.addInitScript(() => { try { localStorage.setItem('slow-growing-update-seen', '1.7'); } catch (_) {} });
+      await rmPage.addInitScript(() => { window.addEventListener('load', () => { const d = document.getElementById('update-dialog'); if (d && d.open) d.close(); }); });
       await rmPage.goto('http://localhost:8000', { waitUntil: 'domcontentloaded' });
       await rmPage.locator('#adopt-dialog').waitFor({ state: 'visible' });
       await rmPage.locator('#adopt-dialog button.primary').click();

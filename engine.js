@@ -532,6 +532,12 @@
     if (own(s, 'momentDueAt')) assert(s.momentDueAt === null || timestamp(s.momentDueAt));
     if (own(s, 'momentLastId')) assert(s.momentLastId === null
       || (typeof s.momentLastId === 'string' && s.momentLastId.length >= 1 && s.momentLastId.length <= 40));
+    if (own(s, 'legacy')) {
+      assert(s.legacy === null || (record(s.legacy) && own(profiles, s.legacy.type)
+        && typeof s.legacy.name === 'string' && s.legacy.name.length >= 1 && s.legacy.name.length <= 12
+        && integer(s.legacy.count, 999) && s.legacy.count >= 1
+        && timestamp(s.legacy.leftAt) && s.legacy.leftAt <= s.updated));
+    }
     if (own(s, 'progress')) assert(Array.isArray(s.progress) && s.progress.length === 4
       && s.progress.every((n, i) => number(n, legacyDurations[i])));
     if (own(s, 'items')) assert(Array.isArray(s.items) && s.items.length <= 3
@@ -644,6 +650,9 @@
       inventory: {}, logs: [], task: null, lastCare: {}, emotionalMilestones: [], worn: emptyWorn(), tints: {},
       health: 100, status: 'alive', criticalAt: null, leftAt: null, name: null,
       sleepAt: null, lastWakeAt: null,
+      // Memorial of the previous companion(s): survives create() resets so a
+      // new adoption can mention "this roof has housed N friends".
+      legacy: null,
       daily: freshDaily(now),
       checkin: { date: '', streak: 0 }, reliefDate: '', stageIndex: 0, lastTouch: null,
       momentDueAt: null, momentLastId: null, nannyAt: null, nannyDebt: 0 };
@@ -776,6 +785,11 @@
   }
   function leave(s, now) {
     rewardStages(s, now);
+    // A departing companion becomes the house's memory: the next adoption
+    // inherits this record (count accumulates across playthroughs).
+    const prev = s.legacy;
+    s.legacy = { name: petName(s), type: s.selected, leftAt: now,
+      count: prev && Number.isInteger(prev.count) ? prev.count + 1 : 1 };
     // The critical-window log promises a rescue that is now impossible; rewrite
     // it as a past-tense memory before writing the departure entry.
     for (const entry of s.logs) {
@@ -809,7 +823,12 @@
     clock(s, now);
     assert(own(profiles, type), '养育类型无效');
     assert(!s.adopted, '已经确认养育对象');
-    if (s.selected !== type) Object.assign(s, create(now), { progress: [0, 0, 0, 0], items: [] });
+    if (s.selected !== type) {
+      // Keep the house's memory across species changes: create() would clear it.
+      const legacy = s.legacy || null;
+      Object.assign(s, create(now), { progress: [0, 0, 0, 0], items: [] });
+      if (legacy) s.legacy = legacy;
+    }
     if (name !== undefined && name !== null) {
       assert(typeof name === 'string', '名字无效');
       const trimmed = name.trim();
@@ -1178,7 +1197,9 @@
   function restart(s, now) {
     clock(s, now);
     assert(s.status === 'left', '角色还没有离开');
+    const legacy = s.legacy || null;
     Object.assign(s, create(now));
+    s.legacy = legacy;
     return s;
   }
   function touch(s, now) {

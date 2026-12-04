@@ -55,12 +55,23 @@ async function main() {
 function installSaveRewriter(page) {
   return page.addInitScript(() => {
     try {
-      localStorage.setItem('slow-growing-update-seen', '1.7');
+      // Keep the changelog quiet: the version notice intercepts clicks and
+      // would otherwise block every scenario after a version bump. Closing
+      // on load is version-proof, unlike pinning a seen-version string.
+      window.addEventListener('load', () => {
+        const d = document.getElementById('update-dialog');
+        if (d && d.open) d.close();
+      });
       const raw = localStorage.getItem('slow-growing-v2');
       if (!raw) return;
       const r = JSON.parse(raw);
       const needs = localStorage.getItem('smoke-needs');
       if (needs && Array.isArray(r.needs)) r.needs = JSON.parse(needs);
+      const legacy = localStorage.getItem('smoke-legacy');
+      if (legacy && r.adopted) {
+        // leftAt pinned to just before the save's update so validate() accepts it.
+        r.legacy = Object.assign(JSON.parse(legacy), { leftAt: r.updated - 86400000 });
+      }
       if (localStorage.getItem('smoke-moment') === 'due' && r.sleepAt != null) r.momentDueAt = Date.now() - 1000;
       localStorage.setItem('slow-growing-v2', JSON.stringify(r));
     } catch (_) { /* malformed saves are the engine's problem, not ours */ }
@@ -257,6 +268,24 @@ const SCENARIOS = {
     });
     assert.equal(typeof line, 'string', '跨日早晨返回问候');
     assert.ok(line.startsWith('橘汐'), '问候以伙伴名字开头: ' + line);
+  },
+
+  // Legacy: a departed companion's memory shows on the growth page of the
+  // next playthrough (injected via the save rewriter).
+  async legacy(page) {
+    await installSaveRewriter(page);
+    await gotoReady(page);
+    await adopt(page, 'cat');
+    await page.evaluate(() => localStorage.setItem('smoke-legacy',
+      JSON.stringify({ name: '老麦', type: 'dog', count: 2 })));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('.nav-item[data-page="growth"]').waitFor({ state: 'visible' });
+    await page.locator('.nav-item[data-page="growth"]').click();
+    await sleep(400);
+    const html = await page.locator('#secondary-page').innerHTML();
+    assert.ok(html.includes('小屋的记忆'), '成长足迹页有小屋的记忆区块');
+    assert.ok(html.includes('老麦'), '记忆块含上一位伙伴的名字');
+    assert.ok(html.includes('小狗'), '记忆块含伙伴类别');
   }
 };
 

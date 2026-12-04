@@ -188,7 +188,8 @@ function emotion() {
 // on top when shipping a meaningful change; GAME_VERSION derives from it.
 const UPDATES = [
   { v: '1.8', date: '2026-12-04', lines: [
-    '隔夜之后第一个早晨打开小屋，会看到一句关于昨夜的小事——它梦里追着蝴蝶，或是叶尖挂着一颗露珠。'
+    '隔夜之后第一个早晨打开小屋，会看到一句关于昨夜的小事——它梦里追着蝴蝶，或是叶尖挂着一颗露珠。',
+    '离开的伙伴会被小屋记住：新周目的成长足迹页多了一块「小屋的记忆」，留着上一位朋友的名字与它留下的痕迹。'
   ] },
   { v: '1.7', date: '2026-12-02', lines: [
     '小屋里的伙伴现在会回应你的指尖：指针经过时侧身注视，点它身体可以摸摸，按住拖动能逗它转圈摇尾。'
@@ -540,7 +541,11 @@ function renderSecondary() {
       return `<article class="milestone keepsake ${m.unlocked?'current':'locked'}"><img class="stage-thumb" src="assets/stages/${state.selected}-${i+1}.png" alt="${m.title}立绘">${icon(m.unlocked?'sprout':'clock')}<h3>${m.title}</h3>${m.unlocked?`<small>${i===0?'相遇于':'到达于'} ${when?fmt(when):'很久以前'}</small>`:`<small>尚未到达</small>`}</article>`;
     }).join('');
     const emo=[30,65].map((n,i)=>{const kept=(state.emotionalMilestones||[]).includes(n);const hit=kept?state.logs.find(l=>l.text.includes('亲密度首次达到 '+n)):null;return `<article class="milestone ${kept?'current':''}">${icon('heart')}<h3>${i?'你是它的全世界':'开始认出你'}</h3><p>亲密度 ${n} 解锁，首次获得 10 积分。</p><small>${kept?(hit?'珍藏于 '+fmt(hit.at):'已珍藏在你们的故事里'):'每一次照料，都会靠近一点'}</small></article>`;}).join('');
-    el.innerHTML=`<div class="page-panel"><div class="eyebrow">LITTLE STEPS, BIG LOVE</div><h2>${escapeHtml(petName())}的成长足迹</h2><p>${st.description}<br>目前 ${st.label}，${state.xp} 点成长经验。${st.next?`下一阶段需要游戏年龄 ${st.next.age} 天与 ${st.next.xp} 经验。`:'成长还在继续，爱会留在每一天。'}${['sick','critical'].includes(G.healthTier(state))?'<br><b>生病的日子成长会慢一些，先照顾好身体。</b>':''}</p><h3>纪念相册</h3><div class="milestones keepsake-grid">${keepsake}</div><h3>双向奔赴的小瞬间</h3><div class="memory-cards">${emo}</div><h3>这个阶段，怎样好好照顾？</h3><div class="stage-guide"><p><b>${feedTitle}</b><br>${feedNames}</p><p><b>多久一次</b><br>${rhythm}</p><p><b>陪伴的时间</b><br>${times}</p></div></div>`;
+    // The house remembers friends who have lived here before.
+    const LEGACY_LINES={cat:'窗台的位置它常睡，阳光还记得。',dog:'门口的脚印还在，等着下一位一起出门。',baby:'摇铃的声音留在屋里，轻轻的。',plant:'泥土记得这一季的根系。'};
+    const lg=state.legacy;
+    const legacyBlock=lg?`<h3>小屋的记忆</h3><div class="memory-cards"><article class="milestone current">${icon('moon')}<h3>${escapeHtml(lg.name)}</h3><p>${escapeHtml(G.profiles[lg.type].kind)} · 相伴到 ${fmt(lg.leftAt)}</p><small>${LEGACY_LINES[lg.type]||'它留下的温柔，会陪着下一位朋友。'}</small></article></div>`:'';
+    el.innerHTML=`<div class="page-panel"><div class="eyebrow">LITTLE STEPS, BIG LOVE</div><h2>${escapeHtml(petName())}的成长足迹</h2><p>${st.description}<br>目前 ${st.label}，${state.xp} 点成长经验。${st.next?`下一阶段需要游戏年龄 ${st.next.age} 天与 ${st.next.xp} 经验。`:'成长还在继续，爱会留在每一天。'}${['sick','critical'].includes(G.healthTier(state))?'<br><b>生病的日子成长会慢一些，先照顾好身体。</b>':''}</p><h3>纪念相册</h3><div class="milestones keepsake-grid">${keepsake}</div><h3>双向奔赴的小瞬间</h3><div class="memory-cards">${emo}</div>${legacyBlock}<h3>这个阶段，怎样好好照顾？</h3><div class="stage-guide"><p><b>${feedTitle}</b><br>${feedNames}</p><p><b>多久一次</b><br>${rhythm}</p><p><b>陪伴的时间</b><br>${times}</p></div></div>`;
   } else if(page==='diary') {
     const dayNo=Math.floor((now()-state.born)/86400000)+1;
     const mins=Math.floor(state.daily.seconds/60);

@@ -1800,7 +1800,7 @@ test('upcoming rest days feed the advance reminder', () => {
   assert.ok(!list.some(u => u.offset > 7));
   // Remind settings normalise invalid values
   G.configureRestDays({ enabled: true, strength: 'slow', dates: [], remind: { enabled: true, days: 42 } });
-  G.configureRestDays({ enabled: true, strength: 'slow', dates: [] });
+  G.configureRestDays({ enabled: false, strength: 'slow', dates: [] });
 });
 
 test('low energy: play blocked, touch lulls to sleep, moments stay gentle', () => {
@@ -2010,4 +2010,38 @@ test('overnight morning greeting on first morning open after a day apart', () =>
   // A leftAt in the future (corrupt) is ignored, and leftAt must be finite.
   assert.equal(G.morningGreeting(s, morning + 1000, morning, 0.5), null, 'future leftAt ignored');
   assert.equal(G.morningGreeting(s, NaN, morning, 0.5), null, 'NaN leftAt ignored');
+});
+
+test('legacy of departed companions survives restart and species change', () => {
+  // Reset global tuning state: earlier tests may leave rest days on.
+  G.configureRestDays({ enabled: false, strength: 'slow', dates: [] });
+  G.configureNight({ enabled: false, start: 22, end: 6 });
+  // First playthrough: drive a cat to departure.
+  const start = new Date(2026, 0, 31, 12).getTime();
+  const s = pet('cat', start);
+  s.needs = [0, 0, 0, 0];
+  G.refresh(s, s.updated + 40 * HOUR);
+  G.refresh(s, s.updated + 25 * HOUR);
+  assert.equal(s.status, 'left');
+  assert.equal(s.legacy.name, '橘汐', 'leave records the departed name');
+  assert.equal(s.legacy.type, 'cat');
+  assert.equal(s.legacy.count, 1, 'first departure counts one');
+  assert.ok(s.legacy.leftAt <= s.updated);
+  // Restart and adopt a dog of a different species: the memory lives on.
+  G.restart(s, s.updated + HOUR);
+  assert.equal(s.legacy.count, 1, 'restart keeps the legacy');
+  assert.equal(s.adopted, false);
+  G.adopt(s, 'dog', s.updated, '麦芽');
+  assert.equal(s.legacy.count, 1, 'adopt across species keeps the legacy');
+  // Second playthrough departs too: the house remembers two.
+  let t = s.updated;
+  s.needs = [0, 0, 0, 0];
+  G.refresh(s, t + 40 * HOUR);
+  G.refresh(s, s.updated + 25 * HOUR);
+  assert.equal(s.status, 'left');
+  assert.equal(s.legacy.name, '麦芽');
+  assert.equal(s.legacy.type, 'dog');
+  assert.equal(s.legacy.count, 2, 'second departure accumulates');
+  // Fresh saves start with no legacy.
+  assert.equal(G.create(start).legacy, null, 'new saves have no legacy');
 });
