@@ -1170,7 +1170,7 @@ test('short moments: plant stays quiet, companions get 10s prompts', () => {
   assert.ok(G.profiles.plant.rhythm.includes('安静'));
   for (const type of ['cat', 'dog', 'baby']) {
     const pool = G.moments(type);
-    assert.equal(pool.length, 12);
+    assert.ok(pool.length >= 12, type + ' keeps at least the shared pool');
     assert.ok(pool.some(m => m.id.endsWith('hiccup')));
     assert.ok(pool.some(m => m.id.endsWith('ball')));
     assert.ok(pool.some(m => m.id.endsWith('dream')));
@@ -2044,4 +2044,35 @@ test('legacy of departed companions survives restart and species change', () => 
   assert.equal(s.legacy.count, 2, 'second departure accumulates');
   // Fresh saves start with no legacy.
   assert.equal(G.create(start).legacy, null, 'new saves have no legacy');
+});
+
+test('moments are gated by growth stage', () => {
+  // Untagged bids stay available at every age; tagged ones only at their own.
+  const s0 = G.momentsAt('cat', 0);
+  const s3 = G.momentsAt('cat', 3);
+  assert.ok(s0.some(m => m.id === 'cat-nest'), 'stage 0 sees its own bid');
+  assert.ok(!s0.some(m => m.id === 'cat-hoard'), 'stage 0 skips the adult bid');
+  assert.ok(s3.some(m => m.id === 'cat-hoard'), 'stage 3 sees the adult bid');
+  assert.ok(!s3.some(m => m.id === 'cat-nest'), 'stage 3 skips the kitten bid');
+  for (const p of [s0, s3]) {
+    assert.ok(p.some(m => m.id === 'cat-hiccup'), 'shared bids are always in the pool');
+    assert.equal(new Set(p.map(m => m.id)).size, p.length, 'ids stay unique');
+  }
+  const u0 = G.momentsAt('dog', 0), u3 = G.momentsAt('baby', 3);
+  assert.ok(u0.some(m => m.id === 'dog-peek') && !u0.some(m => m.id === 'dog-guard'));
+  assert.ok(u3.some(m => m.id === 'baby-seek') && !u3.some(m => m.id === 'baby-milk'));
+});
+
+test('startMoment only offers age-appropriate bids', () => {
+  const s = pet('cat'); // fresh adoption: stage 0
+  const allowed = new Set(G.momentsAt('cat', 0).map(m => m.id));
+  let tried = 0;
+  for (let i = 0; i < 60; i++) {
+    const m = G.startMoment(s, s.momentDueAt, i / 60);
+    if (m) {
+      tried++;
+      assert.ok(allowed.has(m.id), 'offered ' + m.id + ' is not a stage-0 bid');
+    }
+  }
+  assert.ok(tried > 20, 'rolls produced moments: ' + tried);
 });

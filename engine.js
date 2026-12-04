@@ -264,7 +264,17 @@
       { id: 'cat-freeze', prompt: '{name}舔毛舔到一半忽然定格，小舌头还露在外面。', action: '戳戳小鼻子', habit: 'freeze' },
       { id: 'cat-purr', prompt: '{name}趴在你手边，喉咙里发出了小小的呼噜声。', action: '轻轻挠挠下巴', habit: 'purr' },
       { id: 'cat-box', prompt: '{name}发现了一个空纸箱，正犹豫要不要钻进去。', action: '帮它打开盖子', habit: 'hide' },
-      { id: 'cat-paw', prompt: '{name}伸出一只毛茸茸的小爪子，轻轻按在你的手背上。', action: '握住小爪子', habit: 'paw' }
+      { id: 'cat-paw', prompt: '{name}伸出一只毛茸茸的小爪子，轻轻按在你的手背上。', action: '握住小爪子', habit: 'paw' },
+      // Stage-specific bids (stage 0..3); entries without a stage stay available
+      // throughout, so every age keeps the shared pool plus its own two.
+      { id: 'cat-nest', stage: 0, prompt: '{name}在篮子里转了三圈，还是没找到最舒服的角落。', action: '帮它窝好毯子', habit: 'knead' },
+      { id: 'cat-mew', stage: 0, prompt: '{name}细声细气地叫了一声，回味着刚才的奶香味。', action: '拍拍小后背', habit: 'knead' },
+      { id: 'cat-stumble', stage: 1, prompt: '{name}扑向一只拖鞋，被自己的尾巴绊了个趔趄。', action: '扶住小毛球', habit: 'pounce' },
+      { id: 'cat-shadow', stage: 1, prompt: '{name}追着墙上的光斑跳来跳去，扑了个空也不恼。', action: '用手指画个圈', habit: 'run' },
+      { id: 'cat-bell', stage: 2, prompt: '{name}甩着脖子上的铃铛，故意走得叮当响。', action: '夸它威风', habit: 'wag' },
+      { id: 'cat-sill', stage: 2, prompt: '{name}三两下蹿上窗台，居高临下地巡视整间屋子。', action: '在下面接着它', habit: 'pounce' },
+      { id: 'cat-hoard', stage: 3, prompt: '{name}把最爱的玩具整整齐齐码在了你的枕头边。', action: '郑重收下', habit: 'knead' },
+      { id: 'cat-lap', stage: 3, prompt: '{name}跳上你的膝头，原地转了好一会儿才卧下。', action: '一动不动地陪着', habit: 'spin' }
     ],
     dog: [
       { id: 'dog-hiccup', prompt: '{name}打了个响嗝，有点不好意思。', action: '摸摸肚子', habit: 'wag' },
@@ -278,7 +288,15 @@
       { id: 'dog-tail', prompt: '{name}追着自己的尾巴转了三圈，把自己转晕了。', action: '拦住小憨憨', habit: 'spin' },
       { id: 'dog-chin', prompt: '{name}慢慢走过来，把下巴搁在了你的脚背上。', action: '一动不动地陪着', habit: 'chin' },
       { id: 'dog-shake', prompt: '{name}哼唧着想出门，尾巴摇得有点心虚。', action: '带它出去走走', habit: 'wag' },
-      { id: 'dog-yawn', prompt: '{name}打了一个好大好大的哈欠，露出一排小牙。', action: '摸摸小脑袋', habit: 'yawn' }
+      { id: 'dog-yawn', prompt: '{name}打了一个好大好大的哈欠，露出一排小牙。', action: '摸摸小脑袋', habit: 'yawn' },
+      { id: 'dog-peek', stage: 0, prompt: '{name}从篮子里探出半个身子，犹豫了一下又缩了回去。', action: '蹲下来招招手', habit: 'reach' },
+      { id: 'dog-squirm', stage: 0, prompt: '{name}睡着哼唧了两声，把自己惊醒了，四下看了一圈。', action: '摸摸小额头', habit: 'wag' },
+      { id: 'dog-trophy', stage: 1, prompt: '{name}叼着比自己脑袋还大的拖鞋，尾巴摇得东倒西歪。', action: '夸它力气大', habit: 'wag' },
+      { id: 'dog-leaf', stage: 1, prompt: '{name}追着一片落叶冲出去三米，又原路小跑着回来。', action: '给它鼓鼓掌', habit: 'spin' },
+      { id: 'dog-tug', stage: 2, prompt: '{name}咬住你的裤脚，开始认认真真地拔河。', action: '假装输给它', habit: 'run' },
+      { id: 'dog-splash', stage: 2, prompt: '{name}踩过水坑，故意抖了抖毛，甩你一身水点。', action: '假装生气', habit: 'spin' },
+      { id: 'dog-guard', stage: 3, prompt: '{name}趴在门口，竖着耳朵，认真地守着你回来的方向。', action: '揉揉它的头', habit: 'wag' },
+      { id: 'dog-sigh', stage: 3, prompt: '{name}把下巴搁在你的拖鞋上，长长地叹了一口气。', action: '轻轻抱住它', habit: 'reach' }
     ],
     baby: [
       { id: 'baby-hiccup', prompt: '{name}打嗝了，小肩膀一抖一抖。', action: '轻轻拍背', habit: 'clap' },
@@ -292,12 +310,31 @@
       { id: 'baby-babble', prompt: '{name}咿咿呀呀说了一大串，语气特别认真。', action: '认真地回答它', habit: 'babble' },
       { id: 'baby-pacifier', prompt: '{name}的安抚奶嘴掉了，小嘴瘪了瘪。', action: '捡起来擦擦', habit: 'suck', asleep: true },
       { id: 'baby-mirror', prompt: '{name}盯着镜子里的自己，伸出小手想摸摸。', action: '抱着靠近一点', habit: 'watch' },
-      { id: 'baby-kick', prompt: '{name}精神十足地踢蹬着小被子，把被子踢到床尾。', action: '重新盖好被子', habit: 'kick' }
+      { id: 'baby-kick', prompt: '{name}精神十足地踢蹬着小被子，把被子踢到床尾。', action: '重新盖好被子', habit: 'kick' },
+      { id: 'baby-wriggle', stage: 0, prompt: '{name}在襁褓里扭来扭去，想把手从里面挣出来。', action: '帮它把小手放好', habit: 'clap' },
+      { id: 'baby-milk', stage: 0, prompt: '{name}吃完奶咂了咂嘴，眼皮已经开始打架。', action: '轻轻拍睡', habit: 'suck' },
+      { id: 'baby-prop', stage: 1, prompt: '{name}摇摇晃晃地坐着，两只手撑着面前的垫子。', action: '在旁边护着', habit: 'clap' },
+      { id: 'baby-toe', stage: 1, prompt: '{name}发现了自己的脚丫，正翻来覆去地研究。', action: '点点小脚心', habit: 'reach' },
+      { id: 'baby-pull', stage: 2, prompt: '{name}扶着沙发站了起来，眼睛里全是得意。', action: '张开手臂等它', habit: 'reach' },
+      { id: 'baby-plop', stage: 2, prompt: '{name}一屁股坐回地上，愣了两秒，又咯咯笑起来。', action: '给它鼓鼓掌', habit: 'clap' },
+      { id: 'baby-share', stage: 3, prompt: '{name}把半块小饼干递到你嘴边，眼神亮晶晶的。', action: '咬一小口', habit: 'reach' },
+      { id: 'baby-seek', stage: 3, prompt: '{name}躲到门后，捂着嘴等你来找它。', action: '配合着找一圈', habit: 'clap' }
     ],
     plant: []
   };
   function moments(type) {
     return (momentCatalog[type] || []).map(item => Object.freeze({
+      id: item.id, prompt: item.prompt, action: item.action, habit: item.habit || null, asleep: !!item.asleep
+    }));
+  }
+  // Stage-gated pool: entries tagged with a stage only bid at that age, while
+  // untagged ones stay available forever. If a stage somehow has nothing of
+  // its own, fall back to the full pool so moments never run dry.
+  function momentsAt(type, stageIdx) {
+    const raw = momentCatalog[type] || [];
+    const fit = raw.filter(item => item.stage === undefined || item.stage === stageIdx);
+    const picked = fit.length ? fit : raw;
+    return picked.map(item => Object.freeze({
       id: item.id, prompt: item.prompt, action: item.action, habit: item.habit || null, asleep: !!item.asleep
     }));
   }
@@ -1276,7 +1313,7 @@
   function startMoment(s, now, roll) {
     clock(s, now);
     unitRoll(roll);
-    const pool = moments(s.selected);
+    const pool = momentsAt(s.selected, stage(s).index);
     if (!s.adopted || s.status !== 'alive' || s.health < 20 || pool.length === 0) return null;
     if (s.momentDueAt !== null && now < s.momentDueAt) return null;
     // A sleeper only gets sleeping moments (bad dreams, a dropped pacifier);
@@ -1396,5 +1433,5 @@
     isAsleep, sleepStatus, wake, isNightMs, SLEEP_GAIN_DAY: SLEEP_GAIN_DAY, SLEEP_GAIN_NIGHT: SLEEP_GAIN_NIGHT,
     accessorySlot, isEquipped, careQuantityCap, dye, DYE, STAGES,
     statutoryHolidays, holidayName, restDayReason, upcomingRestDays,
-    moments, scheduleMoment, startMoment, resolveMoment, morningGreeting });
+    moments, momentsAt, scheduleMoment, startMoment, resolveMoment, morningGreeting });
 });
