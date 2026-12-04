@@ -71,3 +71,30 @@ Entries discovered by the Agent during task execution should follow this format:
   - Body shape: `{model, prompt, size, ratio, extra_body:{image:[url|dataURI], response_format:'url'}}`. Response path `data[0].url`. Do not put `response_format` at the top level; do not send `tags:["img2img"]`.
   - Sizes use tiers `1K`/`2K`/`3K`/`4K` plus a `ratio`; `3:4` at `1K` = 864x1152.
   - Generated white-background portraits are cut to transparent RGBA (white -> alpha) before use as stage variants.
+
+[Push command and test suite layout]
+- Date: 2026-12-04
+- Context: Discovered by Agent while shipping tuning/morning/legacy/moments features (3954e74..7193727)
+- Category: Operations & Deployment
+- Instructions:
+  - Platform credential helper keeps returning HTTP 500; push with an inline helper instead: `git -c credential.helper='!f() { echo username=<user>; echo password=<token>; }; f' push origin main`
+  - The PAT has appeared in chat plaintext repeatedly; advise rotating it.
+
+[Game regression suite layout]
+- Date: 2026-12-04
+- Context: Discovered by Agent while running full regressions across four feature iterations
+- Category: Build Methods
+- Instructions:
+  - engine.test.cjs (node --test) is the fast unit baseline; browser.test.cjs (static server on :8000) covers UI; ops.test.cjs (server.js on PORT=8099 + real Chromium) covers end-to-end smoke with save injection.
+  - As of 7193727: engine 91 pass, server+visuals+audio 16 pass, browser 17 checks, ops 7 scenarios (interact, lowEnergy, dream, satisfied, visitor, morning, legacy).
+  - ops.test.cjs installs a save rewriter via page.addInitScript (pagehide auto-save would overwrite direct localStorage edits); smoke-needs/smoke-moment/smoke-legacy markers inject state.
+  - Keep ops scenarios per new system as it ships; do not accumulate one-off /tmp smoke scripts again.
+
+[Engine test global-state hygiene and update-dialog interference]
+- Date: 2026-12-04
+- Context: Discovered by Agent while debugging two new-test failures that passed in isolation
+- Category: Troubleshooting & Debugging
+- Instructions:
+  - engine.js keeps module-level night/pace/restDays state; engine.test.cjs tests earlier in the file can leave configureRestDays enabled, slowing need drain and breaking later departure tests. New tests touching health/departure should reset G.configureRestDays/ G.configureNight at the top, and any test mutating global config must restore it.
+  - game.js shows the changelog dialog (#update-dialog) on first open after a version bump, and it intercepts all clicks. browser.test/ops.test auto-close it on load instead of pinning a seen-version string (`window.addEventListener('load', ...)` closing the dialog is version-proof).
+  - Care-page rendering targets #home-page but growth/diary/etc. render into #secondary-page; assert on the right container in smoke tests.
