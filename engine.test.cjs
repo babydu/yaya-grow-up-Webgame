@@ -25,6 +25,7 @@ function legacy() {
 
 test('CommonJS and native window exports, immutable definitions, isolated states', () => {
   const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./tuning.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(require.resolve('./engine.js'), 'utf8'), context);
   assert.equal(typeof context.window.GameEngine.create, 'function');
   const a = G.create(NOW);

@@ -12,7 +12,13 @@
   const LIMIT = 1e12;
   const ids = ['food', 'clean', 'mood', 'energy'];
   const legacyDurations = [300, 30, 60, 120];
-  const NIGHT_RATE = 0.5;
+  // Balance dials live in tuning.js (window.TUNING in the browser, a sibling
+  // require under Node); this module is the only consumer of that file.
+  const T = (typeof window === 'object' && window.TUNING) ||
+    (typeof require === 'function' ? require('./tuning.js') : null);
+  if (!T) throw new Error('tuning.js missing: engine.js needs it loaded first');
+  const NIGHT_RATE = T.nightRate;
+  const PACE = T.pace;
   let night = { enabled: false, start: 22, end: 6 };
   function nightSpanMs(from, to) {
     if (!night.enabled || night.start === night.end || to <= from) return 0;
@@ -37,17 +43,12 @@
     assert(integer(config.start, 23) && integer(config.end, 23), '夜间时段无效');
     night = { enabled: config.enabled, start: config.start, end: config.end };
   }
-  const PACE = { tight: 0.75, normal: 1, relaxed: 1.5 };
+  const REST_RATES = T.restRates;
   let pace = 'normal';
   function configurePace(id) {
     assert(own(PACE, id), '养育节奏无效');
     pace = id;
   }
-  // Rest-day mode: on weekends, statutory Chinese holidays and player-marked
-  // days the pet's needs drain at a crawl (slow) or not at all (pause), so the
-  // player can keep their own weekends. Health recovery and the critical
-  // window keep using real time.
-  const REST_RATES = { slow: 0.1, pause: 0 };
   let restDays = { enabled: false, strength: 'slow', dates: [], auto: true, weekends: true, remind: { enabled: true, days: 1 } };
 
   // Chinese statutory holidays. Fixed-date ones are computed; the four that
@@ -179,29 +180,14 @@
   // overnight hunger/comfort keep falling at full speed so the first thing a
   // player does in the morning is feed and change. Health damage is halved so
   // letting a pet sleep can never push it into the critical window.
-  const SLEEP_GAIN_DAY = 6;    // energy/hour regained while asleep by day
-  const SLEEP_GAIN_NIGHT = 10; // deeper sleep during the night window
-  const NIGHT_DROWSY = 1.5;    // awake energy drains faster at night
-  const SLEEP_HEALTH_SHIELD = 0.5;
-  // Below LOW_ENERGY a pet is too wiped out to play; touch then lulls it to
-  // sleep, and DROWSY blocks high-energy moment events.
-  const LOW_ENERGY = 10, DROWSY = 15;
-  // Moment habits that take real exertion: filtered out when the pet is drowsy.
-  const STRENUOUS_HABITS = ['pounce', 'spin', 'run', 'dig', 'roll', 'kick', 'flip'];
-  // Above these a need is fully topped up: the card says so gently and its
-  // action is not offered again until the level drops back under the line.
-  const SATISFIED_AT = [80, 95, 95, 80];
-  // Care is never an isolated event. Each action also nudges the needs it
-  // naturally touches: play spends energy and works up an appetite, a meal
-  // settles the mood, being clean lifts the spirits, and a good rest leaves
-  // the tummy ready for the next one. Plants skip this layer: watering and
-  // fertilising do not make a plant hungry or tired.
-  const COUPLED = {
-    mood:   { deltas: { 3: -10, 0: -6 }, note: '玩得尽兴，开心也是要花力气的。' },
-    food:   { deltas: { 2: 6, 3: 4 },    note: '吃饱喝足，心情也跟着舒展了。' },
-    clean:  { deltas: { 2: 3 },          note: '收拾利索了，心里也松快了。' },
-    energy: { deltas: { 0: -4, 1: -3 },  note: '歇足了，肚子也腾出地方来了。' }
-  };
+  const SLEEP_GAIN_DAY = T.sleep.gainDay;
+  const SLEEP_GAIN_NIGHT = T.sleep.gainNight;
+  const NIGHT_DROWSY = T.sleep.nightDrowsy;
+  const SLEEP_HEALTH_SHIELD = T.sleep.healthShield;
+  const LOW_ENERGY = T.lowEnergy, DROWSY = T.drowsy;
+  const STRENUOUS_HABITS = T.strenuousHabits;
+  const SATISFIED_AT = T.satisfiedAt;
+  const COUPLED = T.coupled;
   function isAsleep(s) {
     return !!s.adopted && s.status === 'alive' && s.selected !== 'plant' && s.sleepAt !== null && s.sleepAt !== undefined;
   }
@@ -257,14 +243,14 @@
     plant: { name: '团子', kind: '小植物', description: '陪小植物团子从破土走到盛放。',
       rhythm: '安静养成，不会弹出短时小事件。' }
   };
-  const NANNY_RATE = 10; // points charged per real hour of nanny babysitting
-  const MOMENT_MIN = 10 * 60 * 1000;
-  const MOMENT_SPAN = 15 * 60 * 1000;
+  const NANNY_RATE = T.nannyRate;
+  const MOMENT_MIN = T.moments.min;
+  const MOMENT_SPAN = T.moments.span;
   // Dreams are sparse: a sleeping pet drifts between bids more slowly, so its
   // handful of dream prompts do not repeat all night long.
-  const MOMENT_SLEEP_MIN = 40 * 60 * 1000;
-  const MOMENT_SLEEP_SPAN = 50 * 60 * 1000;
-  const MOMENT_WINDOW = 10000;
+  const MOMENT_SLEEP_MIN = T.moments.sleepMin;
+  const MOMENT_SLEEP_SPAN = T.moments.sleepSpan;
+  const MOMENT_WINDOW = T.moments.window;
   const momentCatalog = {
     cat: [
       { id: 'cat-hiccup', prompt: '{name}打了个小小的嗝，想让你拍拍背。', action: '轻轻拍拍背', habit: 'knead' },
@@ -429,7 +415,7 @@
     'acc-plant-1': 'place', 'acc-plant-2': 'place', 'acc-plant-3': 'place', 'acc-plant-4': 'place'
   };
   freeze(ACC_SLOT);
-  const DYE = { hues: [0, 30, 200], names: ['本色', '暖调', '冷调'] };
+  const DYE = T.dye;
   freeze(DYE);
   function emptyWorn() { return { wear: null, place: null }; }
   function accessorySlot(id) { return ACC_SLOT[id] || null; }
