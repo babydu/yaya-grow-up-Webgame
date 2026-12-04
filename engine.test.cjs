@@ -165,6 +165,7 @@ test('daily care rewards cap at 40; reset and effective experience only', () => 
   const s = pet();
   for (let i = 0; i < 12; i++) {
     s.needs[2] = 0;
+    s.needs[3] = 70; // play coupling drains energy; keep the rewards-cap test focused
     const result = complete(s, 'mood', null, NOW + i * 60000);
     assert.equal(result.points, i < 8 ? 5 : 0);
   }
@@ -415,7 +416,8 @@ test('nutrition is a complete meal: one stock deduction, capped gains and relief
     assert.equal(Object.hasOwn(s.task, 'stapleId'), false);
     const restored = G.load(s, null, s.updated);
     G.advance(restored, restored.task.seconds, restored.updated);
-    assert.deepEqual(restored.needs, type === 'plant' ? [85, 50, 50, 90] : [100, 50, 50, 100]);
+    // A complete meal also gladdens the heart (+6 mood via the food coupling).
+    assert.deepEqual(restored.needs, type === 'plant' ? [85, 50, 50, 90] : [100, 50, 56, 100]);
   }
 });
 
@@ -943,8 +945,8 @@ test('care quantities scale stock cost, duration and gains', () => {
   assert.equal(s.inventory['cat-milk'], 3);
   const result = G.advance(s, s.task.seconds, s.updated);
   assert.match(result.message, /× 2/);
-  assert.equal(s.needs[0], 100);
-  assert.equal(s.needs[3], 80);
+    assert.equal(s.needs[0], 100);
+    assert.equal(s.needs[3], 84); // 70 + 10 from two milk units + 4 food coupling
   const single = pet();
   assert.equal(G.begin(single, 'food', 'cat-milk', NOW), null);
   assert.equal(single.task.quantity, 1);
@@ -1315,10 +1317,14 @@ test('nanny cares for all due actions at double consumption', () => {
   assert.equal(r.cared.length, 4);
   assert.equal(s.inventory['cat-milk'], 0);
   assert.equal(s.inventory['cat-clean'], 3);
-  assert.ok(s.needs[0] >= 80);
+  // Play coupling spends food and energy; energy coupling spends food and
+  // clean, so after all four rounds food settles below its 80 line while the
+  // pet sleeps — the sitter never wakes it to top up.
+  assert.ok(s.needs[0] >= 70, 'food stays near full after coupling: ' + s.needs[0]);
   assert.ok(s.needs[1] >= 95);
   assert.ok(s.needs[2] >= 95);
-  assert.ok(s.needs[3] >= 95);
+  assert.ok(s.needs[3] >= 80);
+  assert.ok(G.isAsleep(s) || s.needs[3] >= 100);
   assert.equal(s.task, null);
 });
 
@@ -1891,4 +1897,86 @@ test('sleeping moments: dream bids only while asleep, awake bids only while awak
   const planty = pet('plant', 0);
   assert.equal(G.moments('plant').length, 0);
   assert.equal(G.isAsleep(planty), false);
+});
+
+test('satisfied needs: gentle block copy and fullAt thresholds per action', () => {
+  // fullAt per need: food 80, clean 95, mood 95, energy 80.
+  for (const type of ['cat', 'dog', 'baby']) {
+    const s = pet(type, 0);
+    s.needs = [95, 95, 95, 95];
+    const foodBlock = G.careBlock(s, 'food');
+    assert.match(foodBlock, /吃得饱饱的/);
+    assert.equal(typeof G.begin(s, 'food', 'cat-milk', s.updated), 'string');
+    const energyBlock = G.careBlock(s, 'energy');
+    assert.match(energyBlock, /精力充沛/);
+    assert.equal(typeof G.begin(s, 'energy', null, s.updated), 'string');
+    assert.equal(G.careOptions(s).map(a => a.fullAt).join(','), '80,95,95,80');
+  }
+  // Threshold edges: 79 food and 94 mood/clean pass, 80/95 block.
+  const s = pet('cat', 0);
+  s.needs = [79, 94, 94, 79];
+  for (const id of ['food', 'clean', 'mood', 'energy']) assert.equal(G.careBlock(s, id), null);
+  s.needs = [80, 95, 95, 80];
+  for (const id of ['food', 'clean', 'mood', 'energy']) {
+    const msg = G.careBlock(s, id);
+    assert.ok(typeof msg === 'string' && msg.length > 5, id + ' satisfied copy');
+  }
+  // A mid-task card is never blocked by satisfaction: its action is running.
+  s.needs = [79, 94, 50, 79];
+  assert.equal(G.begin(s, 'mood', null, s.updated), null);
+  s.needs[2] = 95;
+  assert.equal(G.careBlock(s, 'mood'), null, 'in-progress mood task is not blocked');
+  // Sleeping and satisfied: sleep copy wins.
+  s.needs = [95, 95, 95, 60];
+  s.sleepAt = s.updated;
+  assert.match(G.careBlock(s, 'food'), /正睡得香/);
+  // Plant copies mention water/light/nutrients instead of food/mood.
+  const plant = pet('plant', 0);
+  plant.needs = [95, 95, 95, 95];
+  assert.match(G.careBlock(plant, 'food'), /水分充足/);
+  assert.match(G.careBlock(plant, 'energy'), /养分充足/);
+});
+
+test('coupled needs move with each care action (plants exempt)', () => {
+  // Mood: play spends energy and hunger.
+  const s = pet('cat', 0);
+  s.needs = [60, 60, 30, 60]; s.health = 100;
+  complete(s, 'mood', null, s.updated);
+  assert.equal(s.needs[2], Math.min(100, 30 + 35)); // main gain only
+  assert.equal(s.needs[3], 50, 'play spent 10 energy');
+  assert.equal(s.needs[0], 54, 'play spent 6 food');
+  assert.ok(s.logs.some(l => /玩得尽兴/.test(l.text)));
+  // Clamps at zero never overshoot: energy just above LOW_ENERGY can still
+  // start a play, and the coupled -10 drop leaves only the drain's change.
+  // The low-mood care cooldown is 60s, so step a minute forward first.
+  const later = s.updated + 61000;
+  s.task = null;
+  s.needs = [60, 60, 30, 12];
+  complete(s, 'mood', null, later);
+  assert.ok(s.needs[3] < 2.5, 'play dropped energy to near zero: ' + s.needs[3]);
+  assert.ok(s.needs[3] >= 0);
+  // Food: a meal lifts mood and energy.
+  const t = pet('cat', 0);
+  t.needs = [30, 60, 40, 30]; t.health = 100;
+  complete(t, 'food', 'cat-milk', t.updated);
+  assert.equal(t.needs[2], 46, 'meal lifted mood by 6');
+  assert.equal(t.needs[3], 30 + 5 + 4, 'meal lifted energy by 4 (plus milk gain)');
+  // Clean: tidy surroundings lift the mood a little.
+  const u = pet('cat', 0);
+  u.needs = [60, 30, 40, 60]; u.health = 100;
+  complete(u, 'clean', 'cat-clean', u.updated);
+  assert.equal(u.needs[2], 43, 'clean lifted mood by 3');
+  // Energy: rest empties the tummy and slightly unsettles the nest.
+  const v = pet('cat', 0);
+  v.needs = [60, 60, 60, 50]; v.health = 100;
+  complete(v, 'energy', null, v.updated);
+  assert.equal(v.needs[0], 56, 'rest spent 4 food');
+  assert.equal(v.needs[1], 57, 'rest spent 3 clean');
+  assert.ok(v.sleepAt !== null);
+  // Plants have no coupled needs.
+  const w = pet('plant', 0);
+  w.needs = [60, 60, 60, 60]; w.health = 100;
+  complete(w, 'food', null, w.updated);
+  assert.equal(w.needs[2], 60, 'watering does not touch the plant mood need');
+  assert.equal(w.needs[3], 60, 'no energy coupling for plants');
 });

@@ -188,6 +188,20 @@
   const LOW_ENERGY = 10, DROWSY = 15;
   // Moment habits that take real exertion: filtered out when the pet is drowsy.
   const STRENUOUS_HABITS = ['pounce', 'spin', 'run', 'dig', 'roll', 'kick', 'flip'];
+  // Above these a need is fully topped up: the card says so gently and its
+  // action is not offered again until the level drops back under the line.
+  const SATISFIED_AT = [80, 95, 95, 80];
+  // Care is never an isolated event. Each action also nudges the needs it
+  // naturally touches: play spends energy and works up an appetite, a meal
+  // settles the mood, being clean lifts the spirits, and a good rest leaves
+  // the tummy ready for the next one. Plants skip this layer: watering and
+  // fertilising do not make a plant hungry or tired.
+  const COUPLED = {
+    mood:   { deltas: { 3: -10, 0: -6 }, note: '玩得尽兴，开心也是要花力气的。' },
+    food:   { deltas: { 2: 6, 3: 4 },    note: '吃饱喝足，心情也跟着舒展了。' },
+    clean:  { deltas: { 2: 3 },          note: '收拾利索了，心里也松快了。' },
+    energy: { deltas: { 0: -4, 1: -3 },  note: '歇足了，肚子也腾出地方来了。' }
+  };
   function isAsleep(s) {
     return !!s.adopted && s.status === 'alive' && s.selected !== 'plant' && s.sleepAt !== null && s.sleepAt !== undefined;
   }
@@ -859,10 +873,10 @@
         need: careMeta[s.selected].needs[i],
         icon: (s.selected === 'plant' ? ['bottle', 'clean', 'heart', 'leaf'] : ['bottle', 'clean', 'heart', 'moon'])[i],
         seconds: [st.feedSeconds, 30, 60, 120][i],
-        intervalHours, gain: [45, 45, 35, 40][i], dueAt,
+        intervalHours, gain: [45, 45, 35, 40][i], dueAt, fullAt: SATISFIED_AT[i],
         description: (s.selected === 'plant'
           ? ['适量浇水，水分达到 80 时暂停。', '擦叶除虫，保持叶面干净。', '搬到光线合适的地方晒一会儿。', '薄肥勤施，给土壤补养分。']
-          : ['适量喂养，饱腹达到 80 时暂停喂养。', '保持干净舒适。', '专注陪伴，精力太低时会困得玩不动。', '安心休息。'])[i] };
+          : ['适量喂养，饱腹达到 80 时暂停，吃饱也会让心情好起来。', '保持干净舒适，收拾利索心里也松快。', '专注陪伴，精力太低时会困得玩不动，玩耍也会消耗精力和饱腹。', '安心休息，精力充沛时不用勉强它睡。'])[i] };
     });
   }
   function careBlock(s, actionId) {
@@ -877,6 +891,17 @@
       return `${petName(s)}困得眼睛都睁不开了，先安抚它睡一觉，醒来再陪你玩`;
     }
     if (s.health < 20 && actionId === 'mood') return `${petName(s)}太虚弱了，先照顾好身体`;
+    // A topped-up need does not need another round of care. The gentle copy
+    // explains why, so the player never wastes a task on a satisfied pet.
+    // An in-progress task keeps its card open (its care is already running).
+    const si = ids.indexOf(actionId);
+    if (!(s.task && s.task.actionId === actionId) && s.needs[si] >= SATISFIED_AT[si]) {
+      return (s.selected === 'plant'
+        ? ['水分充足，盆土还湿润着，过一阵再浇也不迟', '叶面干干净净的，暂时不用收拾',
+           '光照正合适，叶片舒展着呢', '养分充足，土里还有余力，先歇一阵再施肥']
+        : ['吃得饱饱的，肚皮圆滚滚，过会儿再喂也不迟', '身上干干净净的，不用再收拾啦',
+           '心情好着呢，不用特意安排陪伴', '精力充沛，暂时不用休息，先陪它玩一会儿吧'])[si];
+    }
     return null;
   }
   function begin(s, actionId, productId, now, quantity) {
@@ -897,7 +922,6 @@
     }
     const option = careOptions(s).find(a => a.id === actionId);
     const index = ids.indexOf(actionId);
-    if (s.needs[index] >= (actionId === 'food' ? 80 : 95)) return '当前需求已满足';
     if (now < option.dueAt) return '照护仍在冷却中';
     const p = products(s, actionId).find(item => item.id === pid);
     if (pid !== null && !p) return '商品不适用于当前对象、动作或阶段';
@@ -930,6 +954,19 @@
     const gain = base.map(v => v * yieldK);
     const effective = s.needs.some((v, j) => gain[j] > 0 && v < 100);
     s.needs = s.needs.map((v, j) => Math.min(100, v + gain[j]));
+    // Coupled needs move with the main one (play tires and hungrys; a meal
+    // gladdens; tidy surroundings calm; rest empties the tummy). Clamped to
+    // [0, 100] so a secondary nudge never overshoots.
+    const coupled = s.selected !== 'plant' ? COUPLED[t.actionId] : null;
+    if (coupled) {
+      let moved = false;
+      for (const j of Object.keys(coupled.deltas)) {
+        const k = +j, before = s.needs[k];
+        s.needs[k] = Math.max(0, Math.min(100, before + coupled.deltas[j]));
+        if (Math.abs(s.needs[k] - before) >= 0.5) moved = true;
+      }
+      if (moved) log(s, now, `${petName(s)}${coupled.note}`);
+    }
     s.count = Math.min(LIMIT, s.count + 1);
     s.daily.count = Math.min(s.count, s.daily.count + 1);
     s.lastCare[t.actionId] = now;
@@ -1122,9 +1159,9 @@
     // not charge for idling beside the crib.
     if (isAsleep(s)) { nannyPause(s, now); return { cared, blocked }; }
     const paidActions = s.selected === 'plant' ? ['energy', 'clean'] : ['food', 'clean'];
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
       const options = careOptions(s);
-      const option = options.find((a, i) => s.needs[i] < (a.id === 'food' ? 80 : 95)
+      const option = options.find((a, i) => s.needs[i] < a.fullAt
         && now >= a.dueAt);
       if (!option) break;
       const pidCandidates = products(s, option.id);
