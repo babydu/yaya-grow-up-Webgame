@@ -3,11 +3,11 @@
 // Strategy: app shell precached; navigations network-first so players always
 // see the newest page; static assets stale-while-revalidate; api/ and data/
 // (live config, stats, admin) never cached.
-const VERSION = 'pwa-v1';
+const VERSION = 'pwa-v2';
 const CORE = [
   './', './index.html',
   './style.css', './enhancements.css',
-  './engine.js', './visuals.js', './audio.js', './knowledge.js',
+  './tuning.js', './engine.js', './visuals.js', './interact.js', './audio.js', './knowledge.js',
   './favicon.js', './game.js', './config.js', './sanitize-html.js',
   './site.js', './stats.js', './admin.js',
   './manifest.webmanifest',

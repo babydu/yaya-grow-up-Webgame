@@ -188,7 +188,7 @@ node --test engine.test.cjs visuals.test.cjs audio.test.cjs server.test.cjs
 node browser.test.cjs
 
 # 真机冒烟（自建 server + Chromium，覆盖指尖互动 / 低精力 / 梦境 / 满足门禁 / 回访统计）
-node ops.test.cjs            # 跑全部五个场景
+node ops.test.cjs            # 跑全部七个场景
 node ops.test.cjs dream      # 只跑指定场景（可多选）
 # 隔夜晨间问候
 node ops.test.cjs morning
