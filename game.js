@@ -280,6 +280,33 @@ function showStageUp(st) {
   el.innerHTML = `<div class="stage-up-card"><span class="stage-up-eyebrow">A LITTLE BIGGER TODAY</span><h2>${escapeHtml(name)}进入新的阶段</h2><span class="stage-up-badge">${icon('sprout')}${escapeHtml(st.name)}</span><p class="stage-up-bless">${escapeHtml(lines[state.selected] || '')}</p><button class="primary" type="button" id="stage-up-close">继续陪着它</button></div>`;
   el.hidden = false;
 }
+// sceneKey = "<type>:<stage>:<wear>:<wearTint>:<place>:<placeTint>:<tier>"
+// or "left:<leftAt>" once the companion is gone. Only the fields needed to
+// replay an accessory placement are extracted.
+function parseWorn(key) {
+  if (!key || key.slice(0, 5) === 'left:') return null;
+  const parts = key.split(':');
+  if (parts.length < 7) return null;
+  return { type: parts[0], stage: +parts[1] || 0, wear: parts[2] || '' };
+}
+
+// When the stage advances while the same accessory is kept on, its placement
+// jumps because each stage pose needs its own offsets. Paint one frame at the
+// old placement, then let the CSS geometry transition glide it into place.
+function tweenKeptAccessory(prev, type, stage, wearId) {
+  if (!prev || !wearId || prev.type !== type || prev.wear !== wearId || prev.stage === stage) return;
+  const acc = document.querySelector('#room-art [data-worn="' + wearId + '"]');
+  if (!acc) return;
+  const from = window.GameVisuals.accRect(type, prev.stage, wearId, false);
+  const to = window.GameVisuals.accRect(type, stage, wearId, false);
+  if (!from || !to) return;
+  ['x', 'y', 'width', 'height'].forEach(k => acc.setAttribute(k, from[k]));
+  void $('room-art').getBoundingClientRect();
+  requestAnimationFrame(() => {
+    ['x', 'y', 'width', 'height'].forEach(k => acc.removeAttribute(k));
+  });
+}
+
 function render() {
   if (!state.adopted) return;
   G.refresh(state, now());
@@ -366,8 +393,11 @@ function render() {
   const sceneKey = tier === 'left' ? 'left:' + state.leftAt
     : state.selected + ':' + st.index + ':' + (worn.wear || '') + ':' + (tints[worn.wear] || 0) + ':' + (worn.place || '') + ':' + (tints[worn.place] || 0) + ':' + tier;
   if ($('room-art').dataset.sceneKey !== sceneKey) {
+    const prevKey = $('room-art').dataset.sceneKey || '';
+    const prevWorn = parseWorn(prevKey);
     $('room-art').dataset.sceneKey = sceneKey;
     $('room-art').innerHTML = gone ? memorial() : scene(state.selected, st.index, state.worn, tier, tints);
+    tweenKeptAccessory(prevWorn, state.selected, st.index, worn.wear);
   }
   $('room-art').dataset.day = part;
   if (!$('stage-up').hidden && (gone || !state.adopted)) $('stage-up').hidden = true;

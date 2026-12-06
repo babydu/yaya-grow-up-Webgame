@@ -78,8 +78,11 @@
   }
   const WEAR_POS = {
     baby: {
-      'acc-baby-1': { x: .5, y: -.08, w: .46 },
-      'acc-baby-2': { x: .5, y: .3, w: .4 },
+      // Per-stage offsets measured from each cutout's head/torso centroid
+      // (baby-2 crawls with its head far right of frame center; the standing
+      // baby-4 keeps its torso right of the left-side toy).
+      'acc-baby-1': { x: .5, y: -.08, w: .46, stages: { 0: { x: .53 }, 1: { x: .60 }, 2: { x: .56 }, 3: { x: .52 } } },
+      'acc-baby-2': { x: .5, y: .3, w: .4, stages: { 0: { x: .52, y: .22 }, 1: { x: .60, y: .26 }, 2: { x: .54 }, 3: { x: .58 } } },
       'acc-baby-3': { x: .5, y: .96, w: .42, bottom: true },
       'acc-baby-4': { x: 1.24, y: .72, w: .28, bottom: true }
     },
@@ -129,6 +132,42 @@
     const art = stageArt(type, n, tier);
     const iw = +(art.w * art.height / art.h).toFixed(1);
     return { x: +(CENTER_X - iw / 2).toFixed(1), y: +(BASE_Y - art.height).toFixed(1), w: iw, h: +art.height.toFixed(1) };
+  }
+
+  // Public helper: the placement rect (x/y/width/height in scene viewBox
+  // units) an accessory occupies for a given species/stage, mirroring the
+  // math used internally by companion(). Used by game.js to tween a kept-on
+  // accessory from its previous-stage position when the stage changes.
+  function accRect(type, stageIndex, wornId, isPot) {
+    const n = Math.min(STAGE_COUNT - 1, Math.max(0, stageIndex || 0));
+    const art = stageArt(type, n);
+    const dim = [art.w, art.h];
+    const d = art.height;
+    const iw = +(dim[0] * d / dim[1]).toFixed(1);
+    const ix = +(CENTER_X - iw / 2).toFixed(1);
+    const iy = +(BASE_Y - d).toFixed(1);
+    const adim = DIMS.acc[wornId];
+    if (!adim) return null;
+    let pos = (WEAR_POS[type] || {})[wornId] || { x: .5, y: .04, w: .5 };
+    if (pos.stages && pos.stages[n]) pos = { ...pos, ...pos.stages[n] };
+    let aw = iw * pos.w;
+    if (isPot) {
+      const potCut = art.potCut || 0;
+      aw = (d * (1 - potCut) + 6) * adim[0] / adim[1];
+    }
+    aw = +aw.toFixed(1);
+    const ax = +(ix + iw * pos.x - aw / 2).toFixed(1);
+    if (pos.crop) {
+      const [cx0, cy0, cx1, cy1] = pos.crop;
+      const cw = +((cx1 - cx0) * adim[0]).toFixed(1);
+      const ch = +((cy1 - cy0) * adim[1]).toFixed(1);
+      const ah = +(aw * ch / cw).toFixed(1);
+      const ay = +(pos.bottom ? iy + d - ah : iy + d * pos.y).toFixed(1);
+      return { x: ax, y: ay, width: aw, height: ah };
+    }
+    const ah = +(aw * adim[1] / adim[0]).toFixed(1);
+    const ay = +(pos.bottom ? iy + d - ah : iy + d * pos.y).toFixed(1);
+    return { x: ax, y: ay, width: aw, height: ah };
   }
 
   function companion(type, stageIndex, worn, tier, tints) {
@@ -181,14 +220,18 @@
     if (potCut) {
       const cropH = +(d * potCut).toFixed(1);
       const vbH = +(dim[1] * potCut).toFixed(1);
-      pet = `<svg class="pet-breathe"${mood}${sick} data-character="${type}" data-stage="${n}" x="${ix}" y="${iy}" width="${iw}" height="${cropH}" viewBox="0 0 ${dim[0]} ${vbH}" preserveAspectRatio="xMidYMin meet" overflow="hidden"><image href="${art.file}" width="${dim[0]}" height="${dim[1]}"/></svg>`;
+      pet = `<svg data-character="${type}" data-stage="${n}" x="${ix}" y="${iy}" width="${iw}" height="${cropH}" viewBox="0 0 ${dim[0]} ${vbH}" preserveAspectRatio="xMidYMin meet" overflow="hidden"><image href="${art.file}" width="${dim[0]}" height="${dim[1]}"/></svg>`;
     } else {
-      pet = `<image class="pet-breathe"${mood}${sick} data-character="${type}" data-stage="${n}" href="${art.file}" x="${ix}" y="${iy}" width="${iw}" height="${d}" preserveAspectRatio="xMidYMid meet"/>`;
+      pet = `<image data-character="${type}" data-stage="${n}" href="${art.file}" x="${ix}" y="${iy}" width="${iw}" height="${d}" preserveAspectRatio="xMidYMid meet"/>`;
     }
     const shadow = `<ellipse cx="${CENTER_X}" cy="${BASE_Y}" rx="${(iw * 0.42).toFixed(1)}" ry="9" fill="#b8a97e" opacity=".28"/>`;
     // pet-react wraps the portrait so pointer interaction (gaze lean / drag
     // swing) can transform it without clobbering the breathe CSS animation.
-    return potAcc ? `${shadow}${potAcc}<g class="pet-react">${pet}${placeAcc}</g>${wearAcc}` : `${shadow}<g class="pet-react">${pet}${placeAcc}</g>${wearAcc}`;
+    // The inner pet-breathe group also carries worn accessories so the
+    // breathing/habit transform moves them together with the body; ground
+    // props (pot/place) stay outside and do not follow the interaction.
+    const breath = `<g class="pet-breathe"${mood}${sick}>${pet}${wearAcc}</g>`;
+    return `${shadow}${potAcc}<g class="pet-react">${breath}</g>${placeAcc}`;
   }
 
   function hearts() {
@@ -222,6 +265,6 @@
     </svg>`;
   }
 
-  window.GameVisuals = { icon, scene, portrait, petBox, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X,
+  window.GameVisuals = { icon, scene, portrait, petBox, accRect, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X,
     STAGE_ART, STAGE_COUNT, STAGE_TYPES };
 })();

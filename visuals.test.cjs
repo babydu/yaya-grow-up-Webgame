@@ -10,7 +10,7 @@ const profiles = {
 const sandbox = { window: { GameEngine: { profiles } }, GameEngine: { profiles } };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, 'visuals.js'), 'utf8'), sandbox);
-const { scene, portrait, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X, STAGE_ART, STAGE_COUNT, STAGE_TYPES } = sandbox.window.GameVisuals;
+const { scene, portrait, accRect, DIMS, HEIGHTS, WEAR_POS, BASE_Y, CENTER_X, STAGE_ART, STAGE_COUNT, STAGE_TYPES } = sandbox.window.GameVisuals;
 
 for (const type of ['cat', 'dog', 'baby', 'plant']) {
   const svg = scene(type);
@@ -100,6 +100,30 @@ const warmed = scene('cat', 3, { wear: 'acc-cat-1', place: null }, 'healthy', { 
 assert.match(warmed, /hue-rotate\(30deg\)/);
 const plainTint = scene('cat', 3, { wear: 'acc-cat-1', place: null }, 'healthy', {});
 assert.ok(!plainTint.includes('hue-rotate'));
+
+// Worn accessories ride inside the breathe group so they move with the body;
+// ground props stay outside the interaction wrapper and do not follow it.
+const layered = scene('cat', 3, { wear: 'acc-cat-1', place: 'acc-cat-3' });
+const closeReact = layered.indexOf('</g></g>');
+const wearEl = layered.indexOf('data-worn="acc-cat-1"');
+const placeEl = layered.indexOf('data-worn="acc-cat-3"');
+assert.ok(closeReact > 0 && wearEl > 0 && wearEl < closeReact, 'worn accessory inside the pet-react/breathe group');
+assert.ok(placeEl > closeReact, 'ground prop outside the interaction wrapper');
+
+// accRect mirrors the placement written into the scene markup and shifts per
+// stage, which is what the stage-up tween relies on.
+assert.equal(typeof accRect, 'function');
+const r0 = accRect('cat', 0, 'acc-cat-1');
+const r3 = accRect('cat', 3, 'acc-cat-1');
+assert.deepEqual(Object.keys(r0).sort(), ['height', 'width', 'x', 'y']);
+assert.notDeepEqual(r0, r3);
+const painted = scene('cat', 3, 'acc-cat-1').match(/data-worn="acc-cat-1"[^>]*x="([\d.-]+)" y="([\d.-]+)" width="([\d.-]+)" height="([\d.-]+)"/);
+assert.ok(painted, 'worn accessory exposes geometry attributes');
+assert.equal(+painted[1], r3.x);
+assert.equal(+painted[2], r3.y);
+assert.equal(+painted[3], r3.width);
+assert.equal(+painted[4], r3.height);
+assert.equal(accRect('cat', 0, 'acc-missing'), null);
 const noTintArg = scene('cat', 3, { wear: 'acc-cat-1', place: null }, 'healthy');
 assert.ok(!noTintArg.includes('hue-rotate'));
 
@@ -154,8 +178,8 @@ for (const type of STAGE_TYPES) {
 for (let i = 0; i < STAGE_COUNT; i++) {
   const svg = scene('plant', i, 'acc-plant-1', 'sick');
   assert.match(svg, new RegExp(`stages/plant-${i + 1}-sick\\.png`));
-  assert.ok(svg.includes('<image class="pet-breathe"'), 'sick plant should render as a full image');
-  assert.ok(!svg.includes('<svg class="pet-breathe"'), 'sick plant should not be cropped');
+  assert.ok(svg.includes('<g class="pet-breathe"'), 'sick plant breathes via the wrapper group');
+  assert.ok(!svg.includes('overflow="hidden"'), 'sick plant should not be cropped');
   assert.ok(!svg.includes('data-worn="acc-plant-1"'), 'no separate pot layer on a sick plant');
 }
 

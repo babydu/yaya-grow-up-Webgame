@@ -98,3 +98,12 @@ Entries discovered by the Agent during task execution should follow this format:
   - engine.js keeps module-level night/pace/restDays state; engine.test.cjs tests earlier in the file can leave configureRestDays enabled, slowing need drain and breaking later departure tests. New tests touching health/departure should reset G.configureRestDays/ G.configureNight at the top, and any test mutating global config must restore it.
   - game.js shows the changelog dialog (#update-dialog) on first open after a version bump, and it intercepts all clicks. browser.test/ops.test auto-close it on load instead of pinning a seen-version string (`window.addEventListener('load', ...)` closing the dialog is version-proof).
   - Care-page rendering targets #home-page but growth/diary/etc. render into #secondary-page; assert on the right container in smoke tests.
+
+[Accessory rendering diagnostics]
+- Date: 2026-12-05
+- Context: Discovered by Agent while researching the "accessories look wrong" complaint (research-only brief, then S1/S2 fixes)
+- Category: Troubleshooting & Debugging
+- Instructions:
+  - The agent has no image input: do not attempt to read screenshots; diagnose rendering issues with PIL on the PNGs (alpha bounding box, head/torso centroid, downsampled ASCII contour of the alpha channel) plus geometry math from WEAR_POS/STAGE_ART.
+  - assets/acc/* are all warm red/orange (mean hue 4-20 deg, sat 0.14-0.66); hue-rotate dye tiers [0,30,200] were verified pixel-accurate to stay clean, disproving the "200 deg looks muddy" hypothesis. Re-verify with an HSV simulation before touching dye numbers; per-frame tuning still needs user eyes.
+  - Accessory size tables in code matched all real PNGs (16 acc + 32 stage files), so mis-rendering traced to layering/positioning, never to asset mismatch.
